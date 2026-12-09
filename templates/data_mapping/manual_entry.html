@@ -2,33 +2,27 @@
 {% load static %}
 
 {% block content %}
+{% include "components/workflow_stepper.html" with flow="manual" current_step=1 %}
+
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
   <div>
     <nav aria-label="breadcrumb" class="mb-2">
       <ol class="breadcrumb small mb-0">
         <li class="breadcrumb-item"><a href="{% url 'dashboard:index' %}" class="text-decoration-none">Dashboard</a></li>
-        <li class="breadcrumb-item"><a href="{% url 'data_mapping:source_select' %}" class="text-decoration-none">Siapkan Data</a></li>
-        <li class="breadcrumb-item active" aria-current="page">Input Data Manual</li>
+        <li class="breadcrumb-item active" aria-current="page">Input Manual</li>
       </ol>
     </nav>
     <h2 class="h4 fw-bold mb-1">Input Data Perusahaan / Instansi</h2>
     <p class="text-muted small mb-0">
-      Masukkan satu atau beberapa data perusahaan/instansi penerima surat secara langsung tanpa mengunggah file Excel.
+      Jalur alternatif untuk membuat satu atau beberapa surat tanpa mengunggah file Excel. Tambahkan kartu perusahaan sesuai kebutuhan.
     </p>
-  </div>
-  <div>
-    <a href="{% url 'data_mapping:source_select' %}" class="btn btn-outline-secondary btn-sm">
-      <i class="bi bi-arrow-left me-1"></i>Kembali ke Pilih Sumber Data
-    </a>
   </div>
 </div>
 
 {% if form_error %}
   <div class="alert alert-danger border d-flex align-items-start gap-2 mb-4" role="alert">
     <i class="bi bi-exclamation-triangle-fill fs-5 mt-1"></i>
-    <div>
-      <strong>Validasi Formulir Gagal:</strong> {{ form_error }}
-    </div>
+    <div><strong>Validasi Formulir Gagal:</strong> {{ form_error }}</div>
   </div>
 {% endif %}
 
@@ -39,48 +33,49 @@
 
 <form method="post" id="manualEntryForm" novalidate>
   {% csrf_token %}
+  {{ formset.management_form }}
+
   <div class="bdoc-card p-4 mb-4">
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
       <div>
-        <h3 class="h6 fw-bold mb-0"><i class="bi bi-building me-2 text-primary"></i>Daftar Perusahaan / Instansi</h3>
-        <div class="small text-muted">Setiap baris wajib memiliki Nama Perusahaan/Instansi dan Alamat lengkap.</div>
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-building me-2 text-primary"></i>Daftar Kartu Data Perusahaan</h3>
+        <div class="small text-muted">Setiap kartu mewakili satu perusahaan/instansi penerima surat.</div>
       </div>
       <button type="button" id="addManualRowBtn" class="btn btn-outline-primary btn-sm fw-semibold">
-        <i class="bi bi-plus-lg me-1"></i>Tambah Data
+        <i class="bi bi-plus-lg me-1"></i>Tambah Perusahaan
       </button>
     </div>
 
     <div id="manualRowsContainer" class="d-flex flex-column gap-3">
-      {% for entry in entries %}
+      {% for form in formset %}
         <div class="manual-entry-row border rounded-3 p-3 bg-light" data-row-index="{{ forloop.counter }}">
           <div class="d-flex justify-content-between align-items-center mb-2">
-            <span class="badge bg-secondary row-number-badge">Data #{{ forloop.counter }}</span>
-            <button type="button" class="btn btn-outline-danger btn-sm btn-remove-manual-row" title="Hapus baris">
+            <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle row-number-badge">
+              Data Perusahaan #{{ forloop.counter }}
+            </span>
+            <button type="button" class="btn btn-outline-danger btn-sm btn-remove-manual-row" title="Hapus perusahaan">
               <i class="bi bi-trash me-1"></i>Hapus
             </button>
           </div>
+          <div class="d-none">{{ form.DELETE }}</div>
           <div class="row g-3">
             <div class="col-md-5">
-              <label class="form-label small fw-semibold">Nama Perusahaan / Instansi <span class="text-danger">*</span></label>
-              <input
-                type="text"
-                name="nama_instansi"
-                class="form-control manual-name-input"
-                placeholder="Masukkan nama perusahaan atau instansi"
-                value="{{ entry.nama_instansi }}"
-                required
-              >
+              <label for="{{ form.nama_instansi.id_for_label }}" class="form-label small fw-semibold">
+                Nama Perusahaan / Instansi <span class="text-danger">*</span>
+              </label>
+              {{ form.nama_instansi }}
+              {% if form.nama_instansi.errors %}
+                <div class="text-danger small mt-1">{{ form.nama_instansi.errors.0 }}</div>
+              {% endif %}
             </div>
             <div class="col-md-7">
-              <label class="form-label small fw-semibold">Alamat <span class="text-danger">*</span></label>
-              <input
-                type="text"
-                name="alamat"
-                class="form-control manual-address-input"
-                placeholder="Masukkan alamat lengkap perusahaan atau instansi"
-                value="{{ entry.alamat }}"
-                required
-              >
+              <label for="{{ form.alamat.id_for_label }}" class="form-label small fw-semibold">
+                Alamat Lengkap <span class="text-danger">*</span>
+              </label>
+              {{ form.alamat }}
+              {% if form.alamat.errors %}
+                <div class="text-danger small mt-1">{{ form.alamat.errors.0 }}</div>
+              {% endif %}
             </div>
           </div>
         </div>
@@ -88,46 +83,79 @@
     </div>
 
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4 pt-3 border-top">
-      <div class="d-flex gap-2">
-        <button type="submit" name="action" value="reset" class="btn btn-outline-secondary" formnovalidate>
-          <i class="bi bi-arrow-counterclockwise me-1"></i>Reset
-        </button>
-      </div>
+      <button
+        type="submit"
+        name="action"
+        value="reset"
+        id="resetManualFormBtn"
+        class="btn btn-outline-secondary"
+        formnovalidate
+      >
+        <i class="bi bi-arrow-counterclockwise me-1"></i>Reset Formulir
+      </button>
       <div class="d-flex flex-wrap gap-2">
         <button type="submit" name="action" value="save" class="btn btn-outline-success fw-semibold">
           <i class="bi bi-save me-1"></i>Simpan Data
         </button>
         <button type="submit" name="action" value="save_and_validate" class="btn btn-bdoc-primary fw-semibold">
-          Simpan &amp; Lanjut ke Validasi <i class="bi bi-arrow-right ms-1"></i>
+          Simpan &amp; Lanjutkan ke Validasi <i class="bi bi-arrow-right ms-1"></i>
         </button>
       </div>
     </div>
   </div>
 </form>
 
-<!-- Live Preview Table -->
+<!-- Template kosong untuk kloning kartu FormSet dinamis -->
+<template id="manualEmptyFormTemplate">
+  <div class="manual-entry-row border rounded-3 p-3 bg-light" data-row-index="__NUM__">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle row-number-badge">
+        Data Perusahaan #__NUM__
+      </span>
+      <button type="button" class="btn btn-outline-danger btn-sm btn-remove-manual-row" title="Hapus perusahaan">
+        <i class="bi bi-trash me-1"></i>Hapus
+      </button>
+    </div>
+    <div class="d-none">{{ formset.empty_form.DELETE }}</div>
+    <div class="row g-3">
+      <div class="col-md-5">
+        <label for="{{ formset.empty_form.nama_instansi.id_for_label }}" class="form-label small fw-semibold">
+          Nama Perusahaan / Instansi <span class="text-danger">*</span>
+        </label>
+        {{ formset.empty_form.nama_instansi }}
+      </div>
+      <div class="col-md-7">
+        <label for="{{ formset.empty_form.alamat.id_for_label }}" class="form-label small fw-semibold">
+          Alamat Lengkap <span class="text-danger">*</span>
+        </label>
+        {{ formset.empty_form.alamat }}
+      </div>
+    </div>
+  </div>
+</template>
+
+<!-- Live Preview Table berdasarkan input aktual -->
 <div class="bdoc-card p-3">
   <div class="d-flex justify-content-between align-items-center mb-3">
-    <h3 class="h6 fw-bold mb-0"><i class="bi bi-eye text-success me-2"></i>Preview Data Sebelum Konfirmasi</h3>
-    <span class="badge bg-light text-dark border" id="manualPreviewCount">{{ entries|length }} Baris</span>
+    <h3 class="h6 fw-bold mb-0"><i class="bi bi-eye text-success me-2"></i>Preview Data Input Manual</h3>
+    <span class="badge bg-light text-dark border" id="manualPreviewCount">0 Baris</span>
   </div>
   <div class="table-responsive">
     <table class="table table-sm table-bordered align-middle mb-0" id="manualPreviewTable">
       <thead class="table-light">
         <tr>
           <th style="width: 60px;">No.</th>
-          <th>Nama Perusahaan/Instansi</th>
+          <th>Nama Perusahaan / Instansi</th>
           <th>Alamat</th>
+          <th style="width: 140px;">Status</th>
         </tr>
       </thead>
       <tbody id="manualPreviewBody">
-        {% for entry in entries %}
-          <tr>
-            <td class="text-muted">{{ forloop.counter }}</td>
-            <td>{{ entry.nama_instansi|default:"(belum diisi)" }}</td>
-            <td>{{ entry.alamat|default:"(belum diisi)" }}</td>
-          </tr>
-        {% endfor %}
+        <tr>
+          <td colspan="4" class="text-center text-muted py-3">
+            Belum ada data perusahaan. Silakan tambahkan data secara manual.
+          </td>
+        </tr>
       </tbody>
     </table>
   </div>

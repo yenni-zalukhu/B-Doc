@@ -1,0 +1,31 @@
+[33md5143da[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mfeature/data-mapping[m[33m)[m feat(data-mapping): save current implementation
+ .gitignore                                        |   2 [32m+[m[31m-[m
+ README.md                                         |  17 [32m+[m
+ apps/data_mapping/admin.py                        |  22 [32m+[m[31m-[m
+ apps/data_mapping/migrations/0001_initial.py      |  64 [32m++[m
+ apps/data_mapping/migrations/__init__.py          |   1 [32m+[m
+ apps/data_mapping/models.py                       |  96 [32m++[m[31m-[m
+ apps/data_mapping/services/__init__.py            |  79 [32m++[m[31m-[m
+ apps/data_mapping/services/column_matcher.py      | 472 [32m+++++++++++++[m
+ apps/data_mapping/services/data_preparation.py    | 169 [32m+++++[m
+ apps/data_mapping/services/excel_adapter.py       | 143 [32m++++[m
+ apps/data_mapping/services/header_detector.py     | 339 [32m+++++++++[m
+ apps/data_mapping/services/mapping_engine.py      |  85 [32m+++[m
+ apps/data_mapping/services/mapping_persistence.py | 237 [32m+++++++[m
+ apps/data_mapping/services/mock_provider.py       |  63 [32m++[m
+ apps/data_mapping/services/validation_engine.py   | 428 [32m++++++++++++[m
+ apps/data_mapping/tests.py                        | 808 [32m+++++++++++++++++++++[m[31m-[m
+ apps/data_mapping/urls.py                         |   5 [32m+[m
+ apps/data_mapping/views.py                        | 651 [32m++++++++++++++++[m[31m-[m
+ docs/integration/data_preparation_contract.md     |  95 [32m+++[m
+ requirements/base.txt                             |   2 [32m+[m
+ static/js/data_mapping.js                         | 225 [32m++++++[m
+ static/js/manual_entry.js                         | 150 [32m++++[m
+ templates/components/sidebar.html                 |  15 [32m+[m[31m-[m
+ templates/data_mapping/excel_preview.html         | 180 [32m+++++[m
+ templates/data_mapping/index.html                 | 445 [32m++++++++++++[m
+ templates/data_mapping/manual_entry.html          | 139 [32m++++[m
+ templates/data_mapping/prepared_summary.html      | 110 [32m+++[m
+ templates/data_mapping/source_select.html         | 128 [32m++++[m
+ templates/data_mapping/validation_results.html    | 200 [32m++++++[m
+ 29 files changed, 5329 insertions(+), 41 deletions(-)

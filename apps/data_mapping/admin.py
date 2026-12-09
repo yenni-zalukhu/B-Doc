@@ -1,6 +1,11 @@
 from django.contrib import admin
 
-from .models import ColumnMappingItem, MappingConfiguration
+from .models import (
+    ColumnMappingItem,
+    MappingConfiguration,
+    PreparedBatch,
+    PreparedRecipientItem,
+)
 
 
 class ColumnMappingItemInline(admin.TabularInline):
@@ -19,3 +24,32 @@ class MappingConfigurationAdmin(admin.ModelAdmin):
     list_filter = ("is_confirmed", "updated_at")
     search_fields = ("file_name", "sheet_name", "source_reference")
     inlines = [ColumnMappingItemInline]
+
+
+class PreparedRecipientItemInline(admin.TabularInline):
+    """Inline item data penerima dalam satu batch persiapan."""
+
+    model = PreparedRecipientItem
+    extra = 0
+    readonly_fields = ("row_number", "nama_instansi", "is_valid", "has_duplicate_warning")
+
+
+@admin.register(PreparedBatch)
+class PreparedBatchAdmin(admin.ModelAdmin):
+    """Registrasi admin untuk batch data siap generate."""
+
+    list_display = (
+        "id",
+        "source_type",
+        "source_name",
+        "sheet_name",
+        "total_records",
+        "valid_records",
+        "invalid_records",
+        "status",
+        "created_by",
+        "updated_at",
+    )
+    list_filter = ("source_type", "status", "updated_at")
+    search_fields = ("source_name", "sheet_name")
+    inlines = [PreparedRecipientItemInline]

@@ -1,8 +1,17 @@
+import shutil
+import tempfile
+import openpyxl
 from django.contrib.auth import get_user_model
-from django.test import Client, TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
-from apps.data_mapping.models import ColumnMappingItem, MappingConfiguration
+from apps.data_mapping.models import (
+    ColumnMappingItem,
+    MappingConfiguration,
+    PreparedBatch,
+    PreparedRecipientItem,
+)
 from apps.data_mapping.services import (
     ColumnMatcher,
     CrossFieldRule,
@@ -17,47 +26,107 @@ from apps.data_mapping.services import (
     expand_abbreviations,
     normalize_column_name,
 )
+from apps.excel_processing.models import ExcelUpload
 
 User = get_user_model()
 
 
+def _create_sample_xlsx_bytes(sheets: dict[str, list[list[object]]]) -> bytes:
+    import io
+
+    wb = openpyxl.Workbook()
+    first = True
+    for sheet_name, rows in sheets.items():
+        ws = wb.active if first else wb.create_sheet(title=sheet_name)
+        if first:
+            ws.title = sheet_name
+            first = False
+        for row in rows:
+            ws.append(list(row))
+    buf = io.BytesIO()
+    wb.save(buf)
+    wb.close()
+    buf.seek(0)
+    return buf.getvalue()
+
+
 class DataMappingWebInterfaceTests(TestCase):
-    """Pengujian antarmuka web Pemetaan Kolom Excel (Phase 2)."""
+    """Pengujian antarmuka web Pemetaan Kolom Excel terintegrasi dengan ExcelUpload aktual."""
 
     def setUp(self) -> None:
+        self.temp_media_dir = tempfile.mkdtemp(prefix="bdoc_mapping_media_")
+        self.media_override = override_settings(MEDIA_ROOT=self.temp_media_dir)
+        self.media_override.enable()
+
         self.user = User.objects.create_user(username="mapping_user", password="BdocTestPass123!")
-        self.url = reverse("data_mapping:index")
+        self.other_user = User.objects.create_user(username="other_user", password="BdocTestPass123!")
+
+        content = _create_sample_xlsx_bytes(
+            {
+                "Data Perusahaan": [
+                    ["Nama Badan Usaha", "Alamat Kantor", "No. Daftar", "Email Perusahaan"],
+                    ["PT Nusantara Karya", "Jl. Merdeka No. 10, Jakarta", "REG-001", "hrd@nusantara.test"],
+                    ["CV Mandiri Sejahtera", "Jl. Sudirman No. 45, Bandung", "REG-002", "admin@mandiri.test"],
+                ]
+            }
+        )
+        self.client.force_login(self.user)
+        uploaded = SimpleUploadedFile(
+            "perusahaan_aktual.xlsx",
+            content,
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        self.client.post(reverse("excel_processing:index"), {"file": uploaded})
+        self.upload = ExcelUpload.objects.get(uploaded_by=self.user)
+        self.url = reverse("data_mapping:excel_mapping", kwargs={"upload_id": self.upload.pk})
+
+    def tearDown(self) -> None:
+        self.media_override.disable()
+        shutil.rmtree(self.temp_media_dir, ignore_errors=True)
 
     def test_requires_authentication(self) -> None:
+        self.client.logout()
         response = self.client.get(self.url)
         self.assertRedirects(response, f"{reverse('accounts:login')}?next={self.url}")
 
-    def test_renders_page_with_mock_excel_and_recommendations(self) -> None:
-        self.client.force_login(self.user)
+    def test_index_without_upload_shows_empty_state_and_no_mock_data(self) -> None:
+        response = self.client.get(reverse("data_mapping:index"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Belum Ada Hasil Pemetaan")
+        self.assertNotContains(response, "data_perusahaan_simulasi.xlsx")
+        self.assertNotContains(response, "PT Nusantara Karya Simulasi")
+
+    def test_source_select_has_no_duplicate_upload_or_manual_form(self) -> None:
+        response = self.client.get(reverse("data_mapping:source_select"))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'type="file"')
+        self.assertContains(response, reverse("excel_processing:index"))
+        self.assertContains(response, reverse("data_mapping:manual_entry"))
+
+    def test_cross_user_mapping_access_denied(self) -> None:
+        self.client.force_login(self.other_user)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 403)
+
+    def test_renders_page_with_actual_excel_and_recommendations(self) -> None:
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Pemetaan Kolom Excel")
-        self.assertContains(response, "data_perusahaan_simulasi.xlsx")
+        self.assertContains(response, "perusahaan_aktual.xlsx")
         self.assertContains(response, "Data Perusahaan")
-        self.assertContains(response, "Email Perusahaan")
-        self.assertContains(response, "Field Wajib Belum Dipetakan")
-        self.assertContains(response, "PT Nusantara Karya Simulasi")
-        # Tombol Lanjut ke Validasi Data harus disabled sebelum disimpan
-        self.assertContains(response, 'id="proceedValidationBtn"')
+        self.assertContains(response, "Nama Badan Usaha")
+        self.assertNotContains(response, "data_perusahaan_simulasi.xlsx")
         self.assertFalse(response.context["can_proceed_to_validation"])
 
     def test_save_mapping_with_manual_override_and_confirm(self) -> None:
-        self.client.force_login(self.user)
-        # Ubah manual: kolom 3 ("Tgl Pendaftaran") dikosongkan, 3 field wajib tetap dipetakan
         response = self.client.post(
             self.url,
             {
                 "action": "save",
-                "mapping_0": "nama_perusahaan",
-                "mapping_1": "alamat_perusahaan",
+                "mapping_0": "nama_instansi",
+                "mapping_1": "alamat",
                 "mapping_2": "nomor_pendaftaran",
                 "mapping_3": "",
-                "mapping_4": "",
             },
             follow=True,
         )
@@ -66,28 +135,25 @@ class DataMappingWebInterfaceTests(TestCase):
         self.assertTrue(response.context["can_proceed_to_validation"])
 
         config = MappingConfiguration.objects.get(
-            source_reference="mock:data_perusahaan_simulasi.xlsx",
+            source_reference=f"excel_upload:{self.upload.pk}",
             sheet_name="Data Perusahaan",
         )
         self.assertTrue(config.is_confirmed)
         self.assertEqual(config.confirmed_by, self.user)
 
-        tgl_item = ColumnMappingItem.objects.get(configuration=config, excel_header="Tgl Pendaftaran")
-        self.assertEqual(tgl_item.target_field, "")
-        self.assertTrue(tgl_item.is_manual_override)
-        self.assertEqual(tgl_item.matching_method, ColumnMappingItem.MatchingMethod.MANUAL)
+        email_item = ColumnMappingItem.objects.get(configuration=config, excel_header="Email Perusahaan")
+        self.assertEqual(email_item.target_field, "")
+        self.assertTrue(email_item.is_manual_override)
 
-    def test_unmapped_required_field_keeps_validation_disabled(self) -> None:
-        self.client.force_login(self.user)
+    def test_unmapped_required_field_keeps_validation_blocked(self) -> None:
         response = self.client.post(
             self.url,
             {
                 "action": "save",
-                "mapping_0": "",  # nama_perusahaan (wajib) dikosongkan
-                "mapping_1": "alamat_perusahaan",
+                "mapping_0": "",
+                "mapping_1": "alamat",
                 "mapping_2": "nomor_pendaftaran",
-                "mapping_3": "tanggal_pendaftaran",
-                "mapping_4": "",
+                "mapping_3": "email",
             },
             follow=True,
         )
@@ -95,19 +161,17 @@ class DataMappingWebInterfaceTests(TestCase):
         self.assertFalse(response.context["is_saved"])
         self.assertFalse(response.context["can_proceed_to_validation"])
         unmapped_keys = {f.key for f in response.context["unmapped_required_fields"]}
-        self.assertIn("nama_perusahaan", unmapped_keys)
+        self.assertIn("nama_instansi", unmapped_keys)
 
     def test_duplicate_mapping_submission_is_rejected(self) -> None:
-        self.client.force_login(self.user)
         response = self.client.post(
             self.url,
             {
                 "action": "save",
-                "mapping_0": "nama_perusahaan",
-                "mapping_1": "nama_perusahaan",
+                "mapping_0": "nama_instansi",
+                "mapping_1": "nama_instansi",
                 "mapping_2": "nomor_pendaftaran",
-                "mapping_3": "tanggal_pendaftaran",
-                "mapping_4": "",
+                "mapping_3": "",
             },
         )
         self.assertEqual(response.status_code, 200)
@@ -116,32 +180,28 @@ class DataMappingWebInterfaceTests(TestCase):
         self.assertEqual(MappingConfiguration.objects.count(), 0)
 
     def test_invalid_field_submission_is_rejected(self) -> None:
-        self.client.force_login(self.user)
         response = self.client.post(
             self.url,
             {
                 "action": "save",
                 "mapping_0": "field_tidak_valid",
-                "mapping_1": "alamat_perusahaan",
-                "mapping_2": "nomor_pendaftaran",
+                "mapping_1": "alamat",
+                "mapping_2": "",
                 "mapping_3": "",
-                "mapping_4": "",
             },
         )
         self.assertEqual(response.status_code, 200)
         self.assertIn("tidak valid", response.context["validation_error"])
 
     def test_reset_and_recommend_restore_initial_recommendations(self) -> None:
-        self.client.force_login(self.user)
         self.client.post(
             self.url,
             {
                 "action": "save",
-                "mapping_0": "nama_perusahaan",
-                "mapping_1": "alamat_perusahaan",
-                "mapping_2": "nomor_pendaftaran",
+                "mapping_0": "nama_instansi",
+                "mapping_1": "alamat",
+                "mapping_2": "",
                 "mapping_3": "",
-                "mapping_4": "",
             },
         )
         self.assertEqual(MappingConfiguration.objects.count(), 1)
@@ -574,13 +634,20 @@ class DualDataInputAndPreparationTests(TestCase):
     """Automated tests covering Dual Data Input, Header Detection, Mapping, Preview, Validation, and Unified Preparation."""
 
     def setUp(self) -> None:
-        User = get_user_model()
+        self.temp_media_dir = tempfile.mkdtemp(prefix="bdoc_dual_media_")
+        self.media_override = override_settings(MEDIA_ROOT=self.temp_media_dir)
+        self.media_override.enable()
+
         self.user = User.objects.create_user(
             username="yenni_tester",
             email="yenni@example.test",
             password="StrongPassword123!",
         )
         self.client.force_login(self.user)
+
+    def tearDown(self) -> None:
+        self.media_override.disable()
+        shutil.rmtree(self.temp_media_dir, ignore_errors=True)
 
     def _create_jakon_like_workbook(self) -> bytes:
         rows: list[list[object]] = [
@@ -666,66 +733,65 @@ class DualDataInputAndPreparationTests(TestCase):
         self.assertIsNone(result.detected_header_row)
 
     def test_source_select_upload_excel_multi_sheet_and_manual_override(self) -> None:
-        with tempfile.TemporaryDirectory() as media_dir:
-            with override_settings(MEDIA_ROOT=media_dir):
-                content = self._create_jakon_like_workbook()
-                uploaded = SimpleUploadedFile(
-                    "Jakon_BNBA1_simulasi.xlsx",
-                    content,
-                    content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                )
-                resp = self.client.post(
-                    reverse("data_mapping:source_select"),
-                    {"action": "upload_excel", "excel_file": uploaded},
-                )
-                self.assertEqual(resp.status_code, 302)
+        content = self._create_jakon_like_workbook()
+        uploaded = SimpleUploadedFile(
+            "Jakon_BNBA1_simulasi.xlsx",
+            content,
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        resp = self.client.post(reverse("excel_processing:index"), {"file": uploaded})
+        self.assertEqual(resp.status_code, 302)
+        upload = ExcelUpload.objects.get(uploaded_by=self.user)
+        gtk_sheet = upload.sheets.get(sheet_name="GTK")
 
-                # Switch worksheet to GTK explicitly
-                switch_resp = self.client.post(
-                    reverse("data_mapping:index"),
-                    {
-                        "action": "change_sheet",
-                        "selected_sheet": "GTK",
-                        "selected_header_row": "10",
-                    },
-                )
-                self.assertEqual(switch_resp.status_code, 302)
+        # Mapping page uses real ExcelUpload & GTK sheet
+        mapping_url = f"{reverse('data_mapping:excel_mapping', kwargs={'upload_id': upload.pk})}?sheet={gtk_sheet.pk}"
+        page = self.client.get(mapping_url)
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, "Nama BNBA")
+        self.assertContains(page, "Alamat")
 
-                page = self.client.get(reverse("data_mapping:index"))
-                self.assertEqual(page.status_code, 200)
-                self.assertContains(page, "Nama BNBA")
-                self.assertContains(page, "Alamat")
+        # Save mapping & continue to preview
+        save_resp = self.client.post(
+            mapping_url,
+            {
+                "action": "save_and_continue",
+                "mapping_0": "",
+                "mapping_1": "",
+                "mapping_2": "nama_instansi",
+                "mapping_3": "alamat",
+                "mapping_4": "",
+            },
+        )
+        self.assertEqual(save_resp.status_code, 302)
 
-                # Save mapping (manually confirming/overriding columns 2 -> nama_instansi, 3 -> alamat)
-                save_resp = self.client.post(
-                    reverse("data_mapping:index"),
-                    {
-                        "action": "save",
-                        "mapping_0": "",
-                        "mapping_1": "",
-                        "mapping_2": "nama_instansi",
-                        "mapping_3": "alamat",
-                        "mapping_4": "",
-                    },
-                )
-                self.assertEqual(save_resp.status_code, 302)
+        # Preview page renders actual rows with preserved Excel row numbers
+        preview_url = f"{reverse('data_mapping:excel_preview', kwargs={'upload_id': upload.pk})}?sheet={gtk_sheet.pk}"
+        preview_resp = self.client.get(preview_url)
+        self.assertEqual(preview_resp.status_code, 200)
+        self.assertContains(preview_resp, "SMKS SANTO PAULUS")
+        self.assertContains(preview_resp, "Baris 11")
 
-                # Preview page should render with pagination & preserved row numbers
-                preview_resp = self.client.get(reverse("data_mapping:excel_preview"))
-                self.assertEqual(preview_resp.status_code, 200)
-                self.assertContains(preview_resp, "SMKS SANTO PAULUS")
-                self.assertContains(preview_resp, "Baris 11")
+        batch = PreparedBatch.objects.get(created_by=self.user, source_type=PreparedBatch.SourceType.EXCEL)
+        self.assertEqual(batch.excel_upload, upload)
+        self.assertEqual(batch.excel_sheet, gtk_sheet)
 
-                # Validation & Unified Preparation
-                val_resp = self.client.post(
-                    reverse("data_mapping:validation_results"),
-                    {"source": "excel"},
-                )
-                self.assertEqual(val_resp.status_code, 302)
+        # Confirm validation & unified preparation
+        val_resp = self.client.post(
+            reverse("data_mapping:validation_results"),
+            {"batch": str(batch.pk), "action": "confirm_prepare"},
+        )
+        self.assertEqual(val_resp.status_code, 302)
 
-                summary_resp = self.client.get(reverse("data_mapping:prepared_summary"))
-                self.assertEqual(summary_resp.status_code, 200)
-                self.assertContains(summary_resp, "SMKS SANTO PAULUS")
+        summary_resp = self.client.get(reverse("data_mapping:prepared_summary"))
+        self.assertEqual(summary_resp.status_code, 200)
+        self.assertContains(summary_resp, "SMKS SANTO PAULUS")
+
+        # Document Templates & Document Generation receive prepared data
+        tpl_resp = self.client.get(reverse("document_templates:index"))
+        self.assertContains(tpl_resp, "Data Penerima Surat Siap Digunakan")
+        gen_resp = self.client.get(reverse("document_generation:index"))
+        self.assertContains(gen_resp, "Data Penerima Surat Siap Digunakan")
 
     def test_excel_validation_empty_required_and_duplicates(self) -> None:
         records = [
@@ -756,52 +822,73 @@ class DualDataInputAndPreparationTests(TestCase):
         )
         self.assertEqual(dataset.source_type, "excel")
 
-    def test_manual_entry_1_row_3_rows_and_empty_rejection(self) -> None:
-        # Empty field rejected
+    def test_manual_entry_1_row_5_rows_empty_rejection_and_inline_fix(self) -> None:
+        # Default GET renders 1 company card and empty preview
+        init_resp = self.client.get(reverse("data_mapping:manual_entry"))
+        self.assertEqual(init_resp.status_code, 200)
+        self.assertContains(init_resp, "Data Perusahaan #1")
+        self.assertContains(init_resp, "Belum ada data perusahaan")
+
+        # Empty field rejected by Django FormSet
         bad_resp = self.client.post(
             reverse("data_mapping:manual_entry"),
             {
                 "action": "save",
-                "nama_instansi": ["PT Maju Bersama"],
-                "alamat": ["   "],
+                "companies-TOTAL_FORMS": "1",
+                "companies-INITIAL_FORMS": "0",
+                "companies-MIN_NUM_FORMS": "1",
+                "companies-MAX_NUM_FORMS": "1000",
+                "companies-0-nama_instansi": "PT Maju Bersama",
+                "companies-0-alamat": "   ",
             },
         )
         self.assertEqual(bad_resp.status_code, 200)
         self.assertContains(bad_resp, "Validasi Formulir Gagal")
 
-        # 1 row valid
-        one_resp = self.client.post(
-            reverse("data_mapping:manual_entry"),
-            {
-                "action": "save_and_validate",
-                "nama_instansi": ["PT Maju Bersama"],
-                "alamat": ["Jl. Gatot Subroto No. 10"],
-            },
-        )
-        self.assertEqual(one_resp.status_code, 302)
+        # 5 companies submitted -> saved to DB PreparedBatch -> validated -> unified schema
+        post_data = {
+            "action": "save_and_validate",
+            "companies-TOTAL_FORMS": "5",
+            "companies-INITIAL_FORMS": "0",
+            "companies-MIN_NUM_FORMS": "1",
+            "companies-MAX_NUM_FORMS": "1000",
+        }
+        for i in range(5):
+            post_data[f"companies-{i}-nama_instansi"] = f"PT Uji {i + 1}"
+            post_data[f"companies-{i}-alamat"] = f"Jl. Contoh No. {i + 1}"
 
-        # 3 rows valid -> validate -> prepare -> identical unified schema
-        three_resp = self.client.post(
-            reverse("data_mapping:manual_entry"),
+        five_resp = self.client.post(reverse("data_mapping:manual_entry"), post_data)
+        self.assertEqual(five_resp.status_code, 302)
+
+        batch = PreparedBatch.objects.get(created_by=self.user, source_type=PreparedBatch.SourceType.MANUAL)
+        self.assertEqual(batch.total_records, 5)
+        self.assertEqual(batch.valid_records, 5)
+
+        # Inline edit on item #1 in validation_results
+        first_item = PreparedRecipientItem.objects.filter(batch=batch).order_by("row_number").first()
+        edit_resp = self.client.post(
+            reverse("data_mapping:validation_results"),
             {
-                "action": "save_and_validate",
-                "nama_instansi": ["PT Satu", "CV Dua", "PT Tiga"],
-                "alamat": ["Jl. A No. 1", "Jl. B No. 2", "Jl. C No. 3"],
+                "batch": str(batch.pk),
+                "action": "edit_item",
+                "item_id": str(first_item.pk),
+                "nama_instansi": "PT Uji Satu Diperbaiki",
+                "alamat": "Jl. Contoh Baru No. 1",
             },
         )
-        self.assertEqual(three_resp.status_code, 302)
+        self.assertEqual(edit_resp.status_code, 302)
 
         prep_resp = self.client.post(
             reverse("data_mapping:validation_results"),
-            {"source": "manual"},
+            {"batch": str(batch.pk), "action": "confirm_prepare"},
         )
         self.assertEqual(prep_resp.status_code, 302)
 
         session_payload = get_prepared_data_for_generation(self.client)
         self.assertIsNotNone(session_payload)
         self.assertEqual(session_payload["metadata"]["source_type"], "manual")
-        self.assertEqual(session_payload["metadata"]["total_records"], 3)
+        self.assertEqual(session_payload["metadata"]["total_records"], 5)
         self.assertEqual(
             session_payload["records"][0],
-            {"nama_instansi": "PT Satu", "alamat": "Jl. A No. 1"},
+            {"nama_instansi": "PT Uji Satu Diperbaiki", "alamat": "Jl. Contoh Baru No. 1"},
         )

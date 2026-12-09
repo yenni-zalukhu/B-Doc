@@ -6,6 +6,7 @@
 {% endblock %}
 
 {% block content %}
+{% include "components/workflow_stepper.html" with flow="excel" current_step=1 %}
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
   <div>
     <h2 class="h4 fw-bold mb-1">Upload &amp; Smart Excel Reader</h2>
@@ -83,7 +84,7 @@
 
         <div class="d-grid">
           <button type="submit" id="excelSubmitBtn" class="btn btn-bdoc-primary py-2 fw-semibold" disabled>
-            <i class="bi bi-upload me-2"></i>Upload &amp; Baca File Excel
+            <i class="bi bi-upload me-2"></i>Upload &amp; Proses Excel
           </button>
         </div>
       </form>

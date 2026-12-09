@@ -1,143 +1,106 @@
-"""Adapter terisolasi untuk membaca dan menyimpan file Excel dengan aman.
+"""Adapter integrasi resmi antara modul `excel_processing` dan `data_mapping`.
 
-Adapter ini disiapkan sebagai jembatan sementara sampai modul `excel_processing`
-milik Riski menyediakan output pembacaan Excel terstandarisasi.
+Seluruh pembacaan file Excel, multi-sheet, dan baris data diambil langsung dari
+model & service `apps.excel_processing` tanpa menduplikasi fitur upload.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from pathlib import Path
-from typing import Any, Mapping, Sequence
-from uuid import uuid4
-from zipfile import BadZipFile
+from typing import Any, Mapping
 
-from django.conf import settings
-from django.core.files.uploadedfile import UploadedFile
-from openpyxl import load_workbook
-from openpyxl.utils.exceptions import InvalidFileException
+from django.core.exceptions import PermissionDenied
 
-from .header_detector import HeaderDetectionResult, detect_excel_headers
+from apps.excel_processing.models import ExcelSheet, ExcelUpload
+from apps.excel_processing.services import (
+    can_view_upload,
+    get_parsed_excel_payload,
+    iter_sheet_rows,
+)
 
-ALLOWED_EXCEL_EXTENSIONS: frozenset[str] = frozenset({".xlsx"})
-MAX_EXCEL_UPLOAD_BYTES: int = 10 * 1024 * 1024  # 10 MB
+from .mock_provider import ExcelSheetPreview
 
 
-class ExcelUploadError(ValueError):
-    """Kesalahan validasi file upload Excel di sisi server."""
+class ExcelIntegrationError(ValueError):
+    """Kesalahan saat mengambil atau memproses data Excel dari modul Excel Processing."""
 
 
-@dataclass(frozen=True)
-class UploadedExcelContext:
-    """Metadata file Excel yang sudah lolos validasi dan tersimpan aman."""
+def get_authorized_excel_upload(
+    user,
+    upload_id: int,
+    sheet_id: int | None = None,
+) -> tuple[ExcelUpload, ExcelSheet]:
+    """Mengambil ExcelUpload & ExcelSheet dengan verifikasi hak akses dan status PARSED."""
+    try:
+        upload = ExcelUpload.objects.select_related("uploaded_by", "selected_sheet").get(pk=upload_id)
+    except ExcelUpload.DoesNotExist as exc:
+        raise ExcelIntegrationError("File Excel yang dipilih tidak ditemukan.") from exc
 
-    source_reference: str
-    original_file_name: str
-    stored_token: str
-    detection: HeaderDetectionResult
+    if not can_view_upload(user, upload):
+        raise PermissionDenied("Anda tidak memiliki akses untuk memetakan file Excel ini.")
 
-
-def _get_upload_dir() -> Path:
-    upload_dir = Path(settings.MEDIA_ROOT) / "data_mapping_uploads"
-    upload_dir.mkdir(parents=True, exist_ok=True)
-    return upload_dir
-
-
-def resolve_stored_excel_path(stored_token: str) -> Path:
-    """Mengembalikan path aman dari token UUID tanpa mengizinkan path traversal."""
-    clean_token = Path(stored_token).name
-    if not clean_token.endswith(".xlsx") or clean_token != stored_token:
-        raise ExcelUploadError("Referensi file Excel tidak valid.")
-    target = (_get_upload_dir() / clean_token).resolve()
-    upload_root = _get_upload_dir().resolve()
-    if upload_root not in target.parents:
-        raise ExcelUploadError("Akses lokasi file ditolak.")
-    if not target.exists():
-        raise ExcelUploadError("File Excel sesi tidak ditemukan. Silakan unggah ulang.")
-    return target
-
-
-def save_and_inspect_uploaded_excel(
-    uploaded_file: UploadedFile,
-    *,
-    sheet_name: str | None = None,
-) -> UploadedExcelContext:
-    """Memvalidasi upload Excel, menyimpannya dengan nama acak UUID, dan mendeteksi header."""
-    if uploaded_file is None:
-        raise ExcelUploadError("Pilih file Excel (.xlsx) terlebih dahulu.")
-
-    original_name = Path(uploaded_file.name or "").name
-    ext = Path(original_name).suffix.lower()
-    if ext not in ALLOWED_EXCEL_EXTENSIONS:
-        raise ExcelUploadError(
-            "Format file tidak didukung. Hanya file Excel (.xlsx) yang diperbolehkan."
+    if upload.status != ExcelUpload.Status.PARSED:
+        raise ExcelIntegrationError(
+            "File Excel ini belum berhasil dibaca. Silakan periksa kembali di halaman Pengolahan Excel."
         )
 
-    if uploaded_file.size and uploaded_file.size > MAX_EXCEL_UPLOAD_BYTES:
-        raise ExcelUploadError("Ukuran file melebihi batas maksimal 10 MB.")
+    if sheet_id is not None:
+        try:
+            sheet = upload.sheets.get(pk=sheet_id)
+        except ExcelSheet.DoesNotExist as exc:
+            raise ExcelIntegrationError("Worksheet yang dipilih tidak ditemukan pada file ini.") from exc
+    else:
+        sheet = upload.active_sheet
+        if sheet is None:
+            raise ExcelIntegrationError("File Excel ini tidak memiliki worksheet yang dapat dipetakan.")
 
-    stored_token = f"{uuid4().hex}.xlsx"
-    destination = _get_upload_dir() / stored_token
+    return upload, sheet
 
-    with destination.open("wb") as out:
-        for chunk in uploaded_file.chunks():
-            out.write(chunk)
 
-    try:
-        detection = detect_excel_headers(destination, sheet_name=sheet_name)
-    except (InvalidFileException, BadZipFile, OSError, KeyError) as exc:
-        destination.unlink(missing_ok=True)
-        raise ExcelUploadError(
-            "File tidak dapat dibaca sebagai workbook Excel (.xlsx) yang valid."
-        ) from exc
-
-    return UploadedExcelContext(
-        source_reference=f"upload:{stored_token}",
-        original_file_name=original_name,
-        stored_token=stored_token,
-        detection=detection,
+def build_excel_preview_from_upload(
+    upload: ExcelUpload,
+    sheet: ExcelSheet,
+    sample_limit: int = 5,
+) -> ExcelSheetPreview:
+    """Membangun objek ExcelSheetPreview dari data aktual modul `excel_processing`."""
+    payload = get_parsed_excel_payload(upload.pk, sheet_id=sheet.pk, limit=sample_limit)
+    headers = tuple(str(name) for name in payload.get("column_names", []))
+    sample_rows = tuple(
+        {
+            header: (
+                ""
+                if row_item["data"].get(header) is None
+                else str(row_item["data"].get(header))
+            )
+            for header in headers
+        }
+        for row_item in payload.get("rows", [])
+    )
+    return ExcelSheetPreview(
+        source_reference=f"excel_upload:{upload.pk}",
+        file_name=upload.original_filename,
+        sheet_name=sheet.sheet_name,
+        headers=headers,
+        sample_rows=sample_rows,
+        is_mock=False,
     )
 
 
-def extract_mapped_rows_from_excel(
+def extract_mapped_rows_from_sheet(
     *,
-    file_path: str | Path,
-    sheet_name: str,
-    header_row: int,
-    headers: Sequence[str],
+    sheet: ExcelSheet,
     mapping_dict: Mapping[str, str],
 ) -> list[dict[str, Any]]:
-    """Mengekstrak seluruh baris data Excel sesuai hasil mapping sambil menjaga nomor baris asli."""
-    if not headers or not mapping_dict:
-        return []
-
-    header_index_by_target: dict[str, int] = {}
-    for col_idx, header_name in enumerate(headers):
-        target_field = mapping_dict.get(header_name)
-        if target_field and target_field not in header_index_by_target:
-            header_index_by_target[target_field] = col_idx
-
-    if not header_index_by_target:
-        return []
-
-    workbook = load_workbook(filename=file_path, read_only=True, data_only=True)
+    """Mengekstrak seluruh baris dari ExcelSheet ke field standar B-Doc."""
     extracted: list[dict[str, Any]] = []
-    try:
-        worksheet = workbook[sheet_name]
-        data_start_row = header_row + 1
-        for row_num, row_vals in enumerate(
-            worksheet.iter_rows(min_row=data_start_row, values_only=True),
-            start=data_start_row,
-        ):
-            if not any(cell is not None and str(cell).strip() != "" for cell in row_vals):
+    for row_item in iter_sheet_rows(sheet):
+        raw_data = row_item.get("data") or {}
+        mapped_record: dict[str, Any] = {
+            "row_number": int(row_item["row_number"]),
+        }
+        for excel_col, target_field in mapping_dict.items():
+            if not target_field:
                 continue
-
-            record: dict[str, Any] = {"row_number": row_num}
-            for target_field, col_idx in header_index_by_target.items():
-                raw_val = row_vals[col_idx] if col_idx < len(row_vals) else None
-                record[target_field] = "" if raw_val is None else str(raw_val)
-            extracted.append(record)
-    finally:
-        workbook.close()
-
+            val = raw_data.get(excel_col)
+            mapped_record[target_field] = "" if val is None else str(val).strip()
+        extracted.append(mapped_record)
     return extracted

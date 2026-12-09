@@ -1,50 +1,55 @@
 {% extends "base/base.html" %}
-{% load static %}
 
 {% block content %}
+{% if metadata.source_type == "manual" %}
+  {% include "components/workflow_stepper.html" with flow="manual" current_step=4 %}
+{% else %}
+  {% include "components/workflow_stepper.html" with flow="excel" current_step=6 %}
+{% endif %}
+
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
   <div>
     <nav aria-label="breadcrumb" class="mb-2">
       <ol class="breadcrumb small mb-0">
         <li class="breadcrumb-item"><a href="{% url 'dashboard:index' %}" class="text-decoration-none">Dashboard</a></li>
-        <li class="breadcrumb-item"><a href="{% url 'data_mapping:source_select' %}" class="text-decoration-none">Siapkan Data</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'data_mapping:validation_results' %}" class="text-decoration-none">Validasi Data</a></li>
         <li class="breadcrumb-item active" aria-current="page">Data Siap Generate</li>
       </ol>
     </nav>
     <h2 class="h4 fw-bold mb-1">Data Terstandarisasi Siap untuk Generate Dokumen</h2>
     <p class="text-muted small mb-0">
-      Data telah dinormalisasi ke struktur standar B-Doc dan disimpan pada sesi kerja untuk digunakan oleh modul Generate Dokumen.
+      Data telah divalidasi, disimpan ke database, dan distandarisasi agar siap digunakan oleh modul Template Surat dan Generate Dokumen.
     </p>
   </div>
 
-  <div class="d-flex gap-2">
-    <a href="{% url 'data_mapping:source_select' %}" class="btn btn-outline-secondary btn-sm">
-      <i class="bi bi-arrow-repeat me-1"></i>Siapkan Data Baru
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'document_templates:index' %}" class="btn btn-outline-primary btn-sm">
+      <i class="bi bi-file-earmark-richtext me-1"></i>Pilih Template Surat
     </a>
     <a href="{% url 'document_generation:index' %}" class="btn btn-bdoc-primary btn-sm fw-semibold">
-      Ke Modul Generate Dokumen <i class="bi bi-arrow-right ms-1"></i>
+      Lanjutkan ke Generate Dokumen <i class="bi bi-arrow-right ms-1"></i>
     </a>
   </div>
 </div>
 
 <!-- Metadata Card -->
 <div class="bdoc-card p-3 mb-4">
-  <h3 class="h6 fw-bold mb-3"><i class="bi bi-file-check text-success me-2"></i>Metadata Persiapan Data</h3>
+  <h3 class="h6 fw-bold mb-3"><i class="bi bi-file-check text-success me-2"></i>Ringkasan Batch Persiapan Data</h3>
   <div class="row g-3 small">
+    <div class="col-md-2 col-6">
+      <div class="text-muted">ID Batch</div>
+      <div class="fw-semibold">#{{ metadata.batch_id|default:"-" }}</div>
+    </div>
     <div class="col-md-2 col-6">
       <div class="text-muted">Sumber Data</div>
       <div class="fw-semibold text-uppercase">{{ metadata.source_type }}</div>
     </div>
     <div class="col-md-3 col-6">
-      <div class="text-muted">File Sumber</div>
-      <div class="fw-semibold">{{ metadata.source_file_name|default:"-" }}</div>
+      <div class="text-muted">File / Worksheet</div>
+      <div class="fw-semibold">{{ metadata.source_file_name|default:"Input Manual" }}{% if metadata.sheet_name %} ({{ metadata.sheet_name }}){% endif %}</div>
     </div>
     <div class="col-md-2 col-6">
-      <div class="text-muted">Worksheet</div>
-      <div class="fw-semibold">{{ metadata.sheet_name|default:"-" }}</div>
-    </div>
-    <div class="col-md-2 col-6">
-      <div class="text-muted">Jumlah Data</div>
+      <div class="text-muted">Jumlah Data Siap</div>
       <div class="fw-semibold text-success">{{ metadata.total_records }} baris</div>
     </div>
     <div class="col-md-3 col-12">
@@ -66,8 +71,8 @@
           <thead class="table-light">
             <tr>
               <th style="width: 60px;">No.</th>
-              <th>nama_instansi</th>
-              <th>alamat</th>
+              <th>Nama Perusahaan / Instansi</th>
+              <th>Alamat</th>
             </tr>
           </thead>
           <tbody>
@@ -99,9 +104,9 @@
 
   <div class="col-lg-4">
     <div class="bdoc-card p-3">
-      <h3 class="h6 fw-bold mb-2"><i class="bi bi-braces text-primary me-2"></i>Contoh Kontrak JSON (Maks. 5 Baris)</h3>
+      <h3 class="h6 fw-bold mb-2"><i class="bi bi-braces text-primary me-2"></i>Kontrak JSON Terstandarisasi</h3>
       <p class="small text-muted mb-2">
-        Struktur identik untuk input Excel maupun input manual:
+        Struktur identik untuk jalur Excel maupun Input Manual:
       </p>
       <pre class="bg-light border rounded p-2 small mb-0" style="max-height: 360px; overflow: auto;"><code>{{ records_sample_json }}</code></pre>
     </div>

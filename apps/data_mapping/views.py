@@ -1,33 +1,37 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Sequence
+from typing import Any
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
-from apps.data_mapping.models import MappingConfiguration
+from apps.data_mapping.forms import ManualRecipientFormSet
+from apps.data_mapping.models import (
+    MappingConfiguration,
+    PreparedBatch,
+    PreparedRecipientItem,
+)
 from apps.data_mapping.services import (
     RECIPIENT_FIELD_DEFINITIONS,
-    ExcelSheetPreview,
+    DataPreparationError,
+    ExcelIntegrationError,
     MappingEngine,
-    count_validation_breakdown,
-    detect_excel_headers,
+    build_excel_preview_from_upload,
+    confirm_prepared_batch_for_generation,
+    extract_mapped_rows_from_sheet,
+    get_active_prepared_batch,
+    get_authorized_excel_upload,
     get_prepared_data_for_generation,
-    get_simulated_excel_data,
-    prepare_unified_dataset,
+    revalidate_prepared_batch,
+    save_prepared_batch_to_db,
     save_prepared_dataset_to_session,
-    validate_recipient_records,
-)
-from apps.data_mapping.services.data_preparation import DataPreparationError
-from apps.data_mapping.services.excel_adapter import (
-    ExcelUploadError,
-    extract_mapped_rows_from_excel,
-    resolve_stored_excel_path,
-    save_and_inspect_uploaded_excel,
+    set_active_prepared_batch,
 )
 from apps.data_mapping.services.mapping_persistence import (
     MappingValidationError,
@@ -35,318 +39,94 @@ from apps.data_mapping.services.mapping_persistence import (
     reset_mapping_configuration,
     save_mapping_configuration,
 )
-
-EXCEL_SESSION_KEY = "bdoc_excel_session"
-MANUAL_SESSION_KEY = "bdoc_manual_entries"
+from apps.excel_processing.services import get_ready_uploads_for_mapping
 
 
-def _get_active_excel_session(request: HttpRequest) -> dict[str, Any] | None:
-    session_data = request.session.get(EXCEL_SESSION_KEY)
-    if not isinstance(session_data, dict):
-        return None
-    if not session_data.get("stored_token") or not session_data.get("sheet_name"):
-        return None
-    return session_data
-
-
-def _build_uploaded_preview_and_detection(
-    excel_session: dict[str, Any],
-) -> tuple[ExcelSheetPreview, Any]:
-    file_path = resolve_stored_excel_path(str(excel_session["stored_token"]))
-    override_row = excel_session.get("header_row")
-    override_int = int(override_row) if override_row else None
-    detection = detect_excel_headers(
-        file_path,
-        sheet_name=str(excel_session["sheet_name"]),
-        override_header_row=override_int,
-        field_definitions=RECIPIENT_FIELD_DEFINITIONS,
-    )
-    sample_rows = _read_sample_rows_for_preview(
-        file_path=file_path,
-        sheet_name=detection.selected_sheet,
-        header_row=detection.detected_header_row or 1,
-        headers=detection.headers,
-    )
-    preview = ExcelSheetPreview(
-        source_reference=f"upload:{excel_session['stored_token']}",
-        file_name=str(excel_session.get("file_name") or file_path.name),
-        sheet_name=detection.selected_sheet,
-        headers=detection.headers,
-        sample_rows=sample_rows,
-        is_mock=False,
-    )
-    return preview, detection
-
-
-def _read_sample_rows_for_preview(
+def _get_saved_mapping_config(
     *,
-    file_path: Any,
+    upload_id: int,
     sheet_name: str,
-    header_row: int,
-    headers: Sequence[str],
-    limit: int = 5,
-) -> tuple[dict[str, str], ...]:
-    from openpyxl import load_workbook
-
-    wb = load_workbook(filename=file_path, read_only=True, data_only=True)
-    try:
-        ws = wb[sheet_name]
-        rows: list[dict[str, str]] = []
-        for row in ws.iter_rows(min_row=header_row + 1, values_only=True):
-            if not any(v is not None and str(v).strip() != "" for v in row):
-                continue
-            record = {
-                header: (str(row[i]).strip() if i < len(row) and row[i] is not None else "")
-                for i, header in enumerate(headers)
-            }
-            rows.append(record)
-            if len(rows) >= limit:
-                break
-        return tuple(rows)
-    finally:
-        wb.close()
-
-
-def _get_saved_mapping_dict(preview: ExcelSheetPreview) -> dict[str, str]:
-    config = (
+) -> MappingConfiguration | None:
+    return (
         MappingConfiguration.objects.filter(
-            source_reference=preview.source_reference,
-            sheet_name=preview.sheet_name,
+            source_reference=f"excel_upload:{upload_id}",
+            sheet_name=sheet_name,
         )
         .prefetch_related("items")
         .first()
     )
-    if config is None:
-        return {}
-    return {
-        item.excel_header: item.target_field
-        for item in config.items.all()
-        if item.target_field
-    }
-
-
-def _build_excel_validation_bundle(
-    excel_session: dict[str, Any],
-) -> dict[str, Any]:
-    preview, detection = _build_uploaded_preview_and_detection(excel_session)
-    mapping_dict = _get_saved_mapping_dict(preview)
-    if "nama_instansi" not in mapping_dict.values() or "alamat" not in mapping_dict.values():
-        raise ValueError(
-            "Kolom wajib 'nama_instansi' dan 'alamat' belum dipetakan dan disimpan."
-        )
-
-    file_path = resolve_stored_excel_path(str(excel_session["stored_token"]))
-    extracted_rows = extract_mapped_rows_from_excel(
-        file_path=file_path,
-        sheet_name=detection.selected_sheet,
-        header_row=detection.detected_header_row or 1,
-        headers=detection.headers,
-        mapping_dict=mapping_dict,
-    )
-    report = validate_recipient_records(extracted_rows)
-    breakdown = count_validation_breakdown(report)
-
-    record_by_row = {
-        int(row.get("row_number", 0)): row for row in extracted_rows
-    }
-    enriched_results = []
-    for result in report.records:
-        source_rec = record_by_row.get(result.row_number, {})
-        hard_errors = [e for e in result.errors if e.error_code != "POSSIBLE_DUPLICATE_RECIPIENT"]
-        dup_warnings = [e for e in result.errors if e.error_code == "POSSIBLE_DUPLICATE_RECIPIENT"]
-        enriched_results.append(
-            {
-                "row_number": result.row_number,
-                "nama_instansi": source_rec.get("nama_instansi", ""),
-                "alamat": source_rec.get("alamat", ""),
-                "status": result.status,
-                "has_errors": bool(hard_errors),
-                "has_warnings": bool(dup_warnings),
-                "errors": hard_errors,
-                "warnings": dup_warnings,
-                "normalized_data": result.normalized_data,
-            }
-        )
-
-    return {
-        "source_type": "excel",
-        "source_file_name": preview.file_name,
-        "sheet_name": detection.selected_sheet,
-        "header_row": detection.detected_header_row,
-        "data_start_row": detection.data_start_row,
-        "report": report,
-        "breakdown": breakdown,
-        "rows": enriched_results,
-    }
-
-
-def _build_manual_validation_bundle(
-    manual_entries: list[dict[str, Any]],
-) -> dict[str, Any]:
-    records = [
-        {
-            "row_number": idx,
-            "nama_instansi": str(item.get("nama_instansi", "")),
-            "alamat": str(item.get("alamat", "")),
-        }
-        for idx, item in enumerate(manual_entries, start=1)
-    ]
-    report = validate_recipient_records(records)
-    breakdown = count_validation_breakdown(report)
-
-    record_by_row = {int(rec["row_number"]): rec for rec in records}
-    enriched_results = []
-    for result in report.records:
-        source_rec = record_by_row.get(result.row_number, {})
-        hard_errors = [e for e in result.errors if e.error_code != "POSSIBLE_DUPLICATE_RECIPIENT"]
-        dup_warnings = [e for e in result.errors if e.error_code == "POSSIBLE_DUPLICATE_RECIPIENT"]
-        enriched_results.append(
-            {
-                "row_number": result.row_number,
-                "nama_instansi": source_rec.get("nama_instansi", ""),
-                "alamat": source_rec.get("alamat", ""),
-                "status": result.status,
-                "has_errors": bool(hard_errors),
-                "has_warnings": bool(dup_warnings),
-                "errors": hard_errors,
-                "warnings": dup_warnings,
-                "normalized_data": result.normalized_data,
-            }
-        )
-
-    return {
-        "source_type": "manual",
-        "source_file_name": None,
-        "sheet_name": None,
-        "header_row": None,
-        "data_start_row": None,
-        "report": report,
-        "breakdown": breakdown,
-        "rows": enriched_results,
-    }
 
 
 @login_required
 def source_select(request: HttpRequest) -> HttpResponse:
-    """Halaman Pemilihan Sumber Data (Dual Data Input): Upload Excel atau Input Manual."""
-    active_excel = _get_active_excel_session(request)
-    manual_entries = request.session.get(MANUAL_SESSION_KEY, [])
-    upload_error: str | None = None
-
-    if request.method == "POST":
-        action = request.POST.get("action", "upload_excel").strip()
-        if action == "clear_excel":
-            request.session.pop(EXCEL_SESSION_KEY, None)
-            request.session.modified = True
-            messages.info(request, "Sesi file Excel telah dibersihkan.")
-            return redirect("data_mapping:source_select")
-
-        uploaded_file = request.FILES.get("excel_file")
-        if uploaded_file is None:
-            upload_error = "Pilih file Excel (.xlsx) terlebih dahulu sebelum melanjutkan."
-        else:
-            try:
-                ctx = save_and_inspect_uploaded_excel(uploaded_file)
-            except ExcelUploadError as exc:
-                upload_error = str(exc)
-            else:
-                request.session[EXCEL_SESSION_KEY] = {
-                    "stored_token": ctx.stored_token,
-                    "file_name": ctx.original_file_name,
-                    "sheet_name": ctx.detection.selected_sheet,
-                    "header_row": ctx.detection.detected_header_row,
-                    "available_sheets": list(ctx.detection.sheet_names),
-                }
-                request.session.modified = True
-                messages.success(
-                    request,
-                    f"File '{ctx.original_file_name}' berhasil diunggah. "
-                    f"Worksheet '{ctx.detection.selected_sheet}' terdeteksi dengan header pada baris {ctx.detection.detected_header_row}.",
-                )
-                return redirect("data_mapping:index")
-
+    """Halaman pemilihan metode penyediaan data (tanpa duplikasi form upload atau manual)."""
     return render(
         request,
         "data_mapping/source_select.html",
         {
-            "page_title": "Siapkan Data Penerima Surat",
-            "active_excel": active_excel,
-            "manual_count": len(manual_entries) if isinstance(manual_entries, list) else 0,
-            "upload_error": upload_error,
+            "page_title": "Pilih Metode Penyediaan Data",
         },
     )
 
 
 @login_required
 def index(request: HttpRequest) -> HttpResponse:
-    """Halaman Pemetaan Kolom Excel untuk meninjau, mengubah, dan menyimpan mapping."""
-    excel_session = _get_active_excel_session(request)
-    detection = None
-    validation_error: str | None = None
+    """Entry point pemetaan kolom: mengarahkan ke upload aktual atau menampilkan empty state."""
+    upload_param = request.GET.get("upload", "").strip()
+    if upload_param.isdigit():
+        return redirect("data_mapping:excel_mapping", upload_id=int(upload_param))
 
-    if excel_session is not None:
-        try:
-            preview, detection = _build_uploaded_preview_and_detection(excel_session)
-            engine = MappingEngine(field_definitions=RECIPIENT_FIELD_DEFINITIONS)
-        except Exception as exc:
-            messages.error(
-                request,
-                f"File Excel pada sesi tidak dapat dibaca ({exc}). Silakan unggah ulang.",
-            )
-            request.session.pop(EXCEL_SESSION_KEY, None)
-            request.session.modified = True
-            return redirect("data_mapping:source_select")
-    else:
-        preview = get_simulated_excel_data()
-        engine = MappingEngine()
+    ready_uploads = list(get_ready_uploads_for_mapping(request.user)[:5])
+    return render(
+        request,
+        "data_mapping/index.html",
+        {
+            "page_title": "Pemetaan Kolom Excel",
+            "has_upload": False,
+            "ready_uploads": ready_uploads,
+        },
+    )
+
+
+@login_required
+def excel_mapping(request: HttpRequest, upload_id: int) -> HttpResponse:
+    """Step 3 Workflow Excel: Automatic & Manual Column Mapping untuk ExcelUpload aktual."""
+    sheet_param = request.GET.get("sheet", "").strip()
+    sheet_id = int(sheet_param) if sheet_param.isdigit() else None
+
+    try:
+        upload, sheet = get_authorized_excel_upload(
+            request.user,
+            upload_id,
+            sheet_id=sheet_id,
+        )
+    except ExcelIntegrationError as exc:
+        messages.warning(request, str(exc))
+        return redirect("excel_processing:index")
+
+    preview = build_excel_preview_from_upload(upload, sheet)
+    engine = MappingEngine(field_definitions=RECIPIENT_FIELD_DEFINITIONS)
+    validation_error: str | None = None
 
     if request.method == "POST":
         action = request.POST.get("action", "").strip()
+        redirect_url = f"{reverse('data_mapping:excel_mapping', kwargs={'upload_id': upload.pk})}?sheet={sheet.pk}"
 
-        if action == "change_sheet" and excel_session is not None:
-            selected_sheet = request.POST.get("selected_sheet", "").strip()
-            selected_header_raw = request.POST.get("selected_header_row", "").strip()
-            if selected_sheet in (detection.sheet_names if detection else ()):
-                excel_session["sheet_name"] = selected_sheet
-                if selected_header_raw.isdigit() and int(selected_header_raw) >= 1:
-                    excel_session["header_row"] = int(selected_header_raw)
-                else:
-                    excel_session["header_row"] = None
-                request.session[EXCEL_SESSION_KEY] = excel_session
-                request.session.modified = True
-                messages.info(
-                    request,
-                    f"Worksheet diubah ke '{selected_sheet}'.",
-                )
-            else:
-                messages.warning(request, "Worksheet yang dipilih tidak ditemukan.")
-            return redirect("data_mapping:index")
-
-        if action == "recommend":
+        if action in {"recommend", "reset"}:
             reset_mapping_configuration(
                 preview=preview,
                 user=request.user,
                 request=request,
             )
-            messages.info(
-                request,
-                "Rekomendasi pemetaan otomatis telah dijalankan ulang oleh mesin mapping.",
+            msg = (
+                "Rekomendasi pemetaan otomatis telah dijalankan ulang."
+                if action == "recommend"
+                else "Pemetaan dikembalikan ke rekomendasi awal."
             )
-            return redirect("data_mapping:index")
+            messages.info(request, msg)
+            return redirect(redirect_url)
 
-        if action == "reset":
-            reset_mapping_configuration(
-                preview=preview,
-                user=request.user,
-                request=request,
-            )
-            messages.info(
-                request,
-                "Pemetaan dikembalikan ke kondisi rekomendasi awal.",
-            )
-            return redirect("data_mapping:index")
-
-        if action == "save":
+        if action in {"save", "save_and_continue"}:
             submitted_mappings = {
                 idx: request.POST.get(f"mapping_{idx}", "")
                 for idx in range(len(preview.headers))
@@ -368,211 +148,328 @@ def index(request: HttpRequest) -> HttpResponse:
                         request,
                         f"Pemetaan disimpan sementara, namun field wajib berikut belum dipetakan: {missing_labels}.",
                     )
-                else:
-                    messages.success(
-                        request,
-                        "Konfigurasi pemetaan kolom berhasil disimpan dan terkonfirmasi.",
+                    return redirect(redirect_url)
+
+                messages.success(
+                    request,
+                    "Konfigurasi pemetaan kolom berhasil disimpan dan terkonfirmasi.",
+                )
+                if action == "save_and_continue":
+                    preview_url = reverse(
+                        "data_mapping:excel_preview",
+                        kwargs={"upload_id": upload.pk},
                     )
-                return redirect("data_mapping:index")
+                    return redirect(f"{preview_url}?sheet={sheet.pk}")
+                return redirect(redirect_url)
         else:
             validation_error = "Aksi pemetaan tidak dikenali."
 
     context = build_mapping_context(preview, engine=engine)
+    sheets = list(upload.sheets.order_by("sheet_index"))
     context.update(
         {
-            "page_title": "Pemetaan Kolom Excel",
+            "page_title": f"Pemetaan Kolom — {upload.original_filename}",
+            "has_upload": True,
+            "upload": upload,
+            "active_sheet": sheet,
+            "sheets": sheets,
             "validation_error": validation_error,
-            "excel_session": excel_session,
-            "detection": detection,
-            "is_uploaded_excel": excel_session is not None,
         }
     )
     return render(request, "data_mapping/index.html", context)
 
 
 @login_required
-def manual_entry(request: HttpRequest) -> HttpResponse:
-    """Halaman Input Data Perusahaan / Instansi secara manual (1 atau beberapa data)."""
-    saved_entries = request.session.get(MANUAL_SESSION_KEY, [])
-    if not isinstance(saved_entries, list):
-        saved_entries = []
+def excel_preview(request: HttpRequest, upload_id: int) -> HttpResponse:
+    """Step 4 Workflow Excel: Review & Preview Data Excel aktual dengan pagination & filter."""
+    sheet_param = request.GET.get("sheet", "").strip()
+    sheet_id = int(sheet_param) if sheet_param.isdigit() else None
 
+    try:
+        upload, sheet = get_authorized_excel_upload(
+            request.user,
+            upload_id,
+            sheet_id=sheet_id,
+        )
+    except ExcelIntegrationError as exc:
+        messages.warning(request, str(exc))
+        return redirect("excel_processing:index")
+
+    config = _get_saved_mapping_config(upload_id=upload.pk, sheet_name=sheet.sheet_name)
+    mapping_dict: dict[str, str] = {}
+    if config is not None:
+        mapping_dict = {
+            item.excel_header: item.target_field
+            for item in config.items.all()
+            if item.target_field
+        }
+
+    if (
+        config is None
+        or not config.is_confirmed
+        or "nama_instansi" not in mapping_dict.values()
+        or "alamat" not in mapping_dict.values()
+    ):
+        messages.warning(
+            request,
+            "Silakan lengkapi dan simpan pemetaan field wajib (Nama Perusahaan/Instansi dan Alamat) terlebih dahulu.",
+        )
+        mapping_url = reverse("data_mapping:excel_mapping", kwargs={"upload_id": upload.pk})
+        return redirect(f"{mapping_url}?sheet={sheet.pk}")
+
+    extracted_rows = extract_mapped_rows_from_sheet(
+        sheet=sheet,
+        mapping_dict=mapping_dict,
+    )
+    existing_batch = PreparedBatch.objects.filter(
+        created_by=request.user,
+        source_type=PreparedBatch.SourceType.EXCEL,
+        excel_upload=upload,
+        excel_sheet=sheet,
+    ).first()
+
+    batch, _, breakdown = save_prepared_batch_to_db(
+        user=request.user,
+        source_type=PreparedBatch.SourceType.EXCEL,
+        records=extracted_rows,
+        excel_upload=upload,
+        excel_sheet=sheet,
+        mapping_configuration=config,
+        source_name=upload.original_filename,
+        sheet_name=sheet.sheet_name,
+        existing_batch=existing_batch,
+    )
+    set_active_prepared_batch(request, batch)
+
+    search_query = request.GET.get("q", "").strip()
+    status_filter = request.GET.get("status", "all").strip().lower()
+
+    items_qs = batch.items.order_by("row_number")
+    if status_filter == "valid":
+        items_qs = items_qs.filter(is_valid=True)
+    elif status_filter == "invalid":
+        items_qs = items_qs.filter(is_valid=False)
+    elif status_filter == "warning":
+        items_qs = items_qs.filter(has_duplicate_warning=True)
+
+    rows_list = list(items_qs)
+    if search_query:
+        q_lower = search_query.lower()
+        rows_list = [
+            item
+            for item in rows_list
+            if q_lower in item.nama_instansi.lower()
+            or q_lower in item.alamat.lower()
+            or q_lower in str(item.row_number)
+        ]
+
+    paginator = Paginator(rows_list, 25)
+    page_obj = paginator.get_page(request.GET.get("page", 1))
+
+    field_labels = {f.key: f.label for f in RECIPIENT_FIELD_DEFINITIONS}
+    mapped_fields_summary = [
+        {"excel_col": col, "target_label": field_labels.get(target, target)}
+        for col, target in mapping_dict.items()
+    ]
+    unmapped_columns = [
+        col for col in sheet.column_names if col not in mapping_dict
+    ]
+
+    return render(
+        request,
+        "data_mapping/excel_preview.html",
+        {
+            "page_title": f"Review & Preview Data — {upload.original_filename}",
+            "upload": upload,
+            "active_sheet": sheet,
+            "batch": batch,
+            "breakdown": breakdown,
+            "page_obj": page_obj,
+            "total_all": breakdown["total_records"],
+            "total_filtered": paginator.count,
+            "search_query": search_query,
+            "status_filter": status_filter,
+            "mapped_fields_summary": mapped_fields_summary,
+            "unmapped_columns": unmapped_columns,
+        },
+    )
+
+
+@login_required
+def manual_entry(request: HttpRequest) -> HttpResponse:
+    """Workflow Kedua: Input Manual dinamis menggunakan Django FormSet & persistensi DB."""
+    existing_batch = PreparedBatch.objects.filter(
+        created_by=request.user,
+        source_type=PreparedBatch.SourceType.MANUAL,
+    ).order_by("-updated_at").first()
+
+    saved_items = (
+        list(existing_batch.items.order_by("row_number"))
+        if existing_batch is not None
+        else []
+    )
     form_error: str | None = None
-    draft_entries = list(saved_entries) if saved_entries else [{"nama_instansi": "", "alamat": ""}]
 
     if request.method == "POST":
         action = request.POST.get("action", "save").strip()
         if action == "reset":
-            request.session.pop(MANUAL_SESSION_KEY, None)
-            request.session.modified = True
+            if existing_batch is not None:
+                existing_batch.delete()
+            if request.session.get("bdoc_active_prepared_batch_id") == (
+                existing_batch.pk if existing_batch else None
+            ):
+                request.session.pop("bdoc_active_prepared_batch_id", None)
+                request.session.modified = True
             messages.info(request, "Formulir input data manual telah direset.")
             return redirect("data_mapping:manual_entry")
 
-        names = request.POST.getlist("nama_instansi")
-        addresses = request.POST.getlist("alamat")
-        row_count = max(len(names), len(addresses))
-        parsed_entries: list[dict[str, str]] = []
-        invalid_rows: list[int] = []
+        formset = ManualRecipientFormSet(request.POST, prefix="companies")
+        if formset.is_valid():
+            records: list[dict[str, Any]] = []
+            for form in formset:
+                cleaned = getattr(form, "cleaned_data", None) or {}
+                if not cleaned or cleaned.get("DELETE"):
+                    continue
+                records.append(
+                    {
+                        "row_number": len(records) + 1,
+                        "nama_instansi": cleaned["nama_instansi"],
+                        "alamat": cleaned["alamat"],
+                    }
+                )
 
-        for idx in range(row_count):
-            name_val = names[idx].strip() if idx < len(names) else ""
-            addr_val = addresses[idx].strip() if idx < len(addresses) else ""
-            parsed_entries.append({"nama_instansi": name_val, "alamat": addr_val})
-            if not name_val or not addr_val:
-                invalid_rows.append(idx + 1)
-
-        if not parsed_entries:
-            form_error = "Minimal satu data perusahaan/instansi harus diisi."
-            draft_entries = [{"nama_instansi": "", "alamat": ""}]
-        elif invalid_rows:
-            row_list = ", ".join(str(r) for r in invalid_rows)
-            form_error = (
-                f"Nama Perusahaan/Instansi dan Alamat wajib diisi pada baris ke-{row_list}."
-            )
-            draft_entries = parsed_entries
+            if not records:
+                form_error = "Minimal satu perusahaan atau instansi harus diisi."
+            else:
+                batch, _, _ = save_prepared_batch_to_db(
+                    user=request.user,
+                    source_type=PreparedBatch.SourceType.MANUAL,
+                    records=records,
+                    source_name="Input Data Manual",
+                    sheet_name="Manual",
+                    existing_batch=existing_batch,
+                )
+                set_active_prepared_batch(request, batch)
+                messages.success(
+                    request,
+                    f"{len(records)} data perusahaan/instansi berhasil disimpan ke database.",
+                )
+                if action == "save_and_validate":
+                    return redirect(
+                        f"{reverse('data_mapping:validation_results')}?batch={batch.pk}"
+                    )
+                return redirect("data_mapping:manual_entry")
         else:
-            request.session[MANUAL_SESSION_KEY] = parsed_entries
-            request.session.modified = True
-            messages.success(
-                request,
-                f"{len(parsed_entries)} data perusahaan/instansi berhasil disimpan ke sesi kerja.",
-            )
-            if action == "save_and_validate":
-                return redirect("/mapping/validasi/?source=manual")
-            return redirect("data_mapping:manual_entry")
+            form_error = "Periksa kembali input perusahaan/instansi. Pastikan semua field wajib telah diisi."
+    else:
+        initial_data = (
+            [
+                {"nama_instansi": item.nama_instansi, "alamat": item.alamat}
+                for item in saved_items
+            ]
+            if saved_items
+            else [{"nama_instansi": "", "alamat": ""}]
+        )
+        formset = ManualRecipientFormSet(initial=initial_data, prefix="companies")
+
+    preview_rows = [
+        {
+            "row_number": idx + 1,
+            "nama_instansi": item.nama_instansi,
+            "alamat": item.alamat,
+            "is_valid": item.is_valid,
+        }
+        for idx, item in enumerate(saved_items)
+    ]
 
     return render(
         request,
         "data_mapping/manual_entry.html",
         {
             "page_title": "Input Data Perusahaan / Instansi",
-            "entries": draft_entries,
-            "entries_json": json.dumps(draft_entries),
-            "saved_count": len(saved_entries),
+            "formset": formset,
             "form_error": form_error,
-        },
-    )
-
-
-@login_required
-def excel_preview(request: HttpRequest) -> HttpResponse:
-    """Halaman Preview Data Excel dengan pagination, pencarian, dan filter valid/tidak valid."""
-    excel_session = _get_active_excel_session(request)
-    if excel_session is None:
-        messages.warning(
-            request,
-            "Belum ada file Excel yang diunggah. Silakan pilih sumber data terlebih dahulu.",
-        )
-        return redirect("data_mapping:source_select")
-
-    try:
-        bundle = _build_excel_validation_bundle(excel_session)
-    except ValueError as exc:
-        messages.warning(request, str(exc))
-        return redirect("data_mapping:index")
-    except Exception as exc:
-        messages.error(request, f"Gagal membaca data Excel: {exc}")
-        return redirect("data_mapping:index")
-
-    search_query = request.GET.get("q", "").strip()
-    status_filter = request.GET.get("status", "all").strip().lower()
-
-    rows = bundle["rows"]
-    if status_filter == "valid":
-        rows = [r for r in rows if not r["has_errors"]]
-    elif status_filter == "invalid":
-        rows = [r for r in rows if r["has_errors"]]
-    elif status_filter == "warning":
-        rows = [r for r in rows if r["has_warnings"]]
-
-    if search_query:
-        q_lower = search_query.lower()
-        rows = [
-            r
-            for r in rows
-            if q_lower in str(r["nama_instansi"]).lower()
-            or q_lower in str(r["alamat"]).lower()
-            or q_lower in str(r["row_number"])
-        ]
-
-    paginator = Paginator(rows, 25)
-    page_number = request.GET.get("page", 1)
-    page_obj = paginator.get_page(page_number)
-
-    return render(
-        request,
-        "data_mapping/excel_preview.html",
-        {
-            "page_title": "Preview Data Excel",
-            "bundle": bundle,
-            "page_obj": page_obj,
-            "total_all": bundle["breakdown"]["total_records"],
-            "total_filtered": paginator.count,
-            "search_query": search_query,
-            "status_filter": status_filter,
+            "saved_batch": existing_batch,
+            "preview_rows": preview_rows,
         },
     )
 
 
 @login_required
 def validation_results(request: HttpRequest) -> HttpResponse:
-    """Halaman Hasil Validasi Data untuk sumber Excel maupun Input Manual."""
-    requested_source = request.GET.get("source") or request.POST.get("source")
-    excel_session = _get_active_excel_session(request)
-    manual_entries = request.session.get(MANUAL_SESSION_KEY, [])
+    """Step Validasi Data terpadu untuk sumber Upload Excel maupun Input Manual."""
+    batch_param = (request.GET.get("batch") or request.POST.get("batch") or "").strip()
+    source_param = (request.GET.get("source") or request.POST.get("source") or "").strip()
 
-    if requested_source == "manual":
-        source_type = "manual"
-    elif requested_source == "excel":
-        source_type = "excel"
-    elif excel_session is not None:
-        source_type = "excel"
-    elif manual_entries:
-        source_type = "manual"
+    batch: PreparedBatch | None = None
+    if batch_param.isdigit():
+        batch = PreparedBatch.objects.select_related(
+            "excel_upload", "excel_sheet", "mapping_configuration"
+        ).filter(pk=int(batch_param), created_by=request.user).first()
+    elif source_param in {PreparedBatch.SourceType.EXCEL, PreparedBatch.SourceType.MANUAL}:
+        batch = get_active_prepared_batch(request, source_type=source_param)
     else:
-        messages.warning(
+        batch = get_active_prepared_batch(request)
+
+    if batch is None:
+        return render(
             request,
-            "Belum ada data Excel atau input manual yang siap divalidasi.",
+            "data_mapping/validation_results.html",
+            {
+                "page_title": "Validasi Data Penerima Surat",
+                "has_batch": False,
+            },
         )
-        return redirect("data_mapping:source_select")
 
-    if source_type == "excel":
-        if excel_session is None:
-            messages.warning(request, "Sesi file Excel tidak ditemukan.")
-            return redirect("data_mapping:source_select")
-        try:
-            bundle = _build_excel_validation_bundle(excel_session)
-        except ValueError as exc:
-            messages.warning(request, str(exc))
-            return redirect("data_mapping:index")
-        except Exception as exc:
-            messages.error(request, f"Gagal memvalidasi data Excel: {exc}")
-            return redirect("data_mapping:index")
-    else:
-        if not isinstance(manual_entries, list) or not manual_entries:
-            messages.warning(
-                request,
-                "Belum ada data input manual yang tersimpan. Silakan isi formulir terlebih dahulu.",
-            )
-            return redirect("data_mapping:manual_entry")
-        bundle = _build_manual_validation_bundle(manual_entries)
-
+    set_active_prepared_batch(request, batch)
     preparation_error: str | None = None
+
     if request.method == "POST":
+        action = request.POST.get("action", "confirm_prepare").strip()
+
+        if action == "edit_item":
+            item_id = request.POST.get("item_id", "").strip()
+            if item_id.isdigit():
+                item = get_object_or_404(PreparedRecipientItem, pk=int(item_id), batch=batch)
+                item.nama_instansi = request.POST.get("nama_instansi", "").strip()[:255]
+                item.alamat = request.POST.get("alamat", "").strip()
+                item.save(update_fields=["nama_instansi", "alamat", "updated_at"])
+                revalidate_prepared_batch(batch)
+                messages.success(
+                    request,
+                    f"Data baris #{item.row_number} diperbarui dan divalidasi ulang.",
+                )
+            return redirect(f"{reverse('data_mapping:validation_results')}?batch={batch.pk}")
+
+        if action == "delete_item":
+            item_id = request.POST.get("item_id", "").strip()
+            if item_id.isdigit():
+                if batch.items.count() <= 1:
+                    messages.warning(
+                        request,
+                        "Minimal satu baris data harus dipertahankan dalam batch.",
+                    )
+                else:
+                    item = get_object_or_404(PreparedRecipientItem, pk=int(item_id), batch=batch)
+                    row_num = item.row_number
+                    item.delete()
+                    revalidate_prepared_batch(batch)
+                    messages.info(request, f"Baris #{row_num} dihapus dari batch validasi.")
+            return redirect(f"{reverse('data_mapping:validation_results')}?batch={batch.pk}")
+
         selected_raw = request.POST.getlist("selected_rows")
-        selected_rows: list[int] | None = None
-        if selected_raw:
-            selected_rows = [int(val) for val in selected_raw if val.isdigit()]
+        selected_rows: list[int] | None = (
+            [int(val) for val in selected_raw if val.isdigit()] if selected_raw else None
+        )
         allow_duplicates = request.POST.get("allow_confirmed_duplicates") == "on"
 
         try:
-            dataset = prepare_unified_dataset(
-                report=bundle["report"],
-                source_type=source_type,
-                source_file_name=bundle["source_file_name"],
-                sheet_name=bundle["sheet_name"],
+            dataset = confirm_prepared_batch_for_generation(
+                batch=batch,
                 selected_row_numbers=selected_rows,
                 allow_confirmed_duplicates=allow_duplicates,
+                user=request.user,
+                request=request,
             )
         except DataPreparationError as exc:
             preparation_error = str(exc)
@@ -580,29 +477,33 @@ def validation_results(request: HttpRequest) -> HttpResponse:
             save_prepared_dataset_to_session(request, dataset)
             messages.success(
                 request,
-                f"{dataset.total_records} data penerima surat valid berhasil disiapkan untuk Generate Dokumen.",
+                f"{dataset.total_records} data penerima surat valid berhasil disimpan dan siap untuk Generate Dokumen.",
             )
             return redirect("data_mapping:prepared_summary")
 
     issue_filter = request.GET.get("filter", "all").strip().lower()
-    rows = bundle["rows"]
+    items_qs = batch.items.order_by("row_number")
     if issue_filter == "issues":
-        rows = [r for r in rows if r["has_errors"] or r["has_warnings"]]
+        items_qs = items_qs.filter(is_valid=False) | batch.items.filter(has_duplicate_warning=True)
+        items_qs = items_qs.order_by("row_number")
     elif issue_filter == "invalid":
-        rows = [r for r in rows if r["has_errors"]]
+        items_qs = items_qs.filter(is_valid=False)
+    elif issue_filter == "duplicate":
+        items_qs = items_qs.filter(has_duplicate_warning=True)
     elif issue_filter == "valid":
-        rows = [r for r in rows if not r["has_errors"]]
+        items_qs = items_qs.filter(is_valid=True)
 
-    paginator = Paginator(rows, 25)
+    paginator = Paginator(items_qs, 25)
     page_obj = paginator.get_page(request.GET.get("page", 1))
 
     return render(
         request,
         "data_mapping/validation_results.html",
         {
-            "page_title": "Hasil Validasi Data",
-            "bundle": bundle,
-            "source_type": source_type,
+            "page_title": "Validasi Data Penerima Surat",
+            "has_batch": True,
+            "batch": batch,
+            "source_type": batch.source_type,
             "page_obj": page_obj,
             "issue_filter": issue_filter,
             "preparation_error": preparation_error,
@@ -612,28 +513,51 @@ def validation_results(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def prepared_summary(request: HttpRequest) -> HttpResponse:
-    """Halaman ringkasan Unified Data Preparation yang siap diteruskan ke Generate Dokumen."""
+    """Ringkasan akhir data terstandarisasi yang siap diteruskan ke modul Generate Dokumen."""
     prepared_payload = get_prepared_data_for_generation(request)
+    if prepared_payload is None:
+        batch = (
+            PreparedBatch.objects.filter(
+                created_by=request.user,
+                status=PreparedBatch.Status.READY,
+            )
+            .order_by("-updated_at")
+            .first()
+        )
+        if batch is not None:
+            selected_rows = list(
+                batch.items.filter(is_selected=True, is_valid=True).values_list(
+                    "row_number", flat=True
+                )
+            )
+            if selected_rows:
+                dataset = confirm_prepared_batch_for_generation(
+                    batch=batch,
+                    selected_row_numbers=selected_rows,
+                    allow_confirmed_duplicates=True,
+                )
+                save_prepared_dataset_to_session(request, dataset)
+                prepared_payload = dataset.to_dict()
+
     if prepared_payload is None:
         messages.info(
             request,
-            "Belum ada data final yang disiapkan. Silakan pilih sumber data dan selesaikan validasi terlebih dahulu.",
+            "Belum ada data final yang dikonfirmasi. Silakan proses file Excel atau isi Input Manual terlebih dahulu.",
         )
-        return redirect("data_mapping:source_select")
+        return redirect("data_mapping:validation_results")
 
     records = prepared_payload.get("records", [])
     paginator = Paginator(records, 25)
     page_obj = paginator.get_page(request.GET.get("page", 1))
+    metadata = prepared_payload.get("metadata", {})
 
     return render(
         request,
         "data_mapping/prepared_summary.html",
         {
             "page_title": "Data Siap untuk Generate Dokumen",
-            "metadata": prepared_payload.get("metadata", {}),
-            "records_sample_json": json.dumps(
-                records[:5], indent=2, ensure_ascii=False
-            ),
+            "metadata": metadata,
+            "records_sample_json": json.dumps(records[:5], indent=2, ensure_ascii=False),
             "page_obj": page_obj,
             "total_records": len(records),
         },

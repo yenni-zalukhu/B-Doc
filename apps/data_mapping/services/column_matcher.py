@@ -85,7 +85,7 @@ DEFAULT_FIELD_DEFINITIONS: tuple[FieldDefinition, ...] = (
 )
 
 
-# Definisi field standar untuk jalur Dual Data Input (SP1/SP2 & surat administrasi umum)
+# Definisi field standar untuk jalur Pengolahan Excel & Input Manual
 RECIPIENT_FIELD_DEFINITIONS: tuple[FieldDefinition, ...] = (
     FieldDefinition(
         key="nama_instansi",
@@ -104,6 +104,7 @@ RECIPIENT_FIELD_DEFINITIONS: tuple[FieldDefinition, ...] = (
             "Institution Name",
             "Nama Usaha",
             "Nama Potensi",
+            "Perusahaan",
         ),
         required=True,
     ),
@@ -124,6 +125,60 @@ RECIPIENT_FIELD_DEFINITIONS: tuple[FieldDefinition, ...] = (
             "Company Address",
         ),
         required=True,
+    ),
+    FieldDefinition(
+        key="nomor_pendaftaran",
+        label="Nomor Pendaftaran",
+        synonyms=(
+            "Nomor Pendaftaran",
+            "No. Pendaftaran",
+            "No Pendaftaran",
+            "No. Daftar",
+            "No Daftar",
+            "Nomor KPJ",
+            "No KPJ",
+            "NPP",
+            "Nomor Kepesertaan",
+        ),
+        required=False,
+    ),
+    FieldDefinition(
+        key="nomor_potensi",
+        label="Nomor Potensi",
+        synonyms=(
+            "Nomor Potensi",
+            "No. Potensi",
+            "No Potensi",
+            "Kode Potensi",
+        ),
+        required=False,
+    ),
+    FieldDefinition(
+        key="telepon",
+        label="Nomor Telepon",
+        synonyms=(
+            "Nomor Telepon",
+            "No. Telepon",
+            "No Telepon",
+            "No Telp",
+            "Telepon",
+            "No. HP",
+            "No HP",
+            "HP",
+            "WA",
+        ),
+        required=False,
+    ),
+    FieldDefinition(
+        key="email",
+        label="Email",
+        synonyms=(
+            "Email",
+            "Email Perusahaan",
+            "Alamat Email",
+            "E-mail",
+        ),
+        required=False,
     ),
 )
 

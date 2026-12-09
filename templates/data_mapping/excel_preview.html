@@ -1,57 +1,82 @@
 {% extends "base/base.html" %}
-{% load static %}
 
 {% block content %}
+{% include "components/workflow_stepper.html" with flow="excel" current_step=4 %}
+
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
   <div>
     <nav aria-label="breadcrumb" class="mb-2">
       <ol class="breadcrumb small mb-0">
         <li class="breadcrumb-item"><a href="{% url 'dashboard:index' %}" class="text-decoration-none">Dashboard</a></li>
-        <li class="breadcrumb-item"><a href="{% url 'data_mapping:source_select' %}" class="text-decoration-none">Siapkan Data</a></li>
-        <li class="breadcrumb-item"><a href="{% url 'data_mapping:index' %}" class="text-decoration-none">Pemetaan Kolom</a></li>
-        <li class="breadcrumb-item active" aria-current="page">Preview Data Excel</li>
+        <li class="breadcrumb-item"><a href="{% url 'excel_processing:index' %}" class="text-decoration-none">Pengolahan Excel</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'data_mapping:excel_mapping' upload.pk %}?sheet={{ active_sheet.pk }}" class="text-decoration-none">Pemetaan Kolom</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Review Data</li>
       </ol>
     </nav>
-    <h2 class="h4 fw-bold mb-1">Preview Data Excel</h2>
+    <h2 class="h4 fw-bold mb-1">Review &amp; Preview Data Excel</h2>
     <p class="text-muted small mb-0">
-      Periksa hasil pembacaan data perusahaan/instansi beserta nomor baris Excel asli sebelum melanjutkan ke validasi final.
+      Periksa hasil pembacaan data aktual dari file <strong>{{ upload.original_filename }}</strong> sebelum melanjutkan ke tahap Validasi Data.
     </p>
   </div>
 
   <div class="d-flex flex-wrap gap-2">
-    <a href="{% url 'data_mapping:index' %}" class="btn btn-outline-secondary btn-sm">
-      <i class="bi bi-arrow-left me-1"></i>Kembali ke Pemetaan
+    <a href="{% url 'data_mapping:excel_mapping' upload.pk %}?sheet={{ active_sheet.pk }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-diagram-3 me-1"></i>Ubah Mapping
     </a>
-    <a href="{% url 'data_mapping:validation_results' %}?source=excel" class="btn btn-bdoc-primary btn-sm fw-semibold">
-      Lanjut ke Hasil Validasi <i class="bi bi-arrow-right ms-1"></i>
+    <a href="{% url 'data_mapping:validation_results' %}?batch={{ batch.pk }}" class="btn btn-bdoc-primary btn-sm fw-semibold">
+      Lanjutkan ke Validasi Data <i class="bi bi-arrow-right ms-1"></i>
     </a>
   </div>
 </div>
 
-<!-- Info Summary -->
+<!-- Info File & Kelengkapan -->
 <div class="row g-3 mb-4">
-  <div class="col-md-3 col-6">
-    <div class="bdoc-card p-3">
-      <div class="small text-muted">Total Data</div>
-      <div class="h5 fw-bold mb-0">{{ total_all }}</div>
+  <div class="col-lg-6">
+    <div class="bdoc-card p-3 h-100 small">
+      <h3 class="h6 fw-bold mb-2"><i class="bi bi-file-earmark-spreadsheet text-success me-2"></i>Informasi File &amp; Mapping</h3>
+      <div>Nama File: <strong>{{ upload.original_filename }}</strong></div>
+      <div>Worksheet: <strong>{{ active_sheet.sheet_name }}</strong> (Header baris ke-{{ active_sheet.header_row }})</div>
+      <div>Total Baris Data: <strong>{{ total_all }} baris</strong> &bull; Jumlah Kolom: <strong>{{ active_sheet.total_columns }} kolom</strong></div>
+      <div class="mt-2">
+        <span class="text-muted">Field Terpetakan:</span>
+        {% for mf in mapped_fields_summary %}
+          <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">{{ mf.excel_col }} &rarr; {{ mf.target_label }}</span>
+        {% endfor %}
+      </div>
+      {% if unmapped_columns %}
+        <div class="mt-1">
+          <span class="text-muted">Kolom Tidak Dipetakan:</span>
+          {% for col in unmapped_columns %}
+            <span class="badge bg-light text-muted border">{{ col }}</span>
+          {% endfor %}
+        </div>
+      {% endif %}
     </div>
   </div>
-  <div class="col-md-3 col-6">
-    <div class="bdoc-card p-3">
-      <div class="small text-muted">Data Valid</div>
-      <div class="h5 fw-bold text-success mb-0">{{ bundle.breakdown.valid_records }}</div>
-    </div>
-  </div>
-  <div class="col-md-3 col-6">
-    <div class="bdoc-card p-3">
-      <div class="small text-muted">Data Tidak Valid</div>
-      <div class="h5 fw-bold text-danger mb-0">{{ bundle.breakdown.invalid_records }}</div>
-    </div>
-  </div>
-  <div class="col-md-3 col-6">
-    <div class="bdoc-card p-3">
-      <div class="small text-muted">Ditampilkan Halaman Ini</div>
-      <div class="h5 fw-bold text-primary mb-0">{{ page_obj|length }}</div>
+
+  <div class="col-lg-6">
+    <div class="bdoc-card p-3 h-100">
+      <h3 class="h6 fw-bold mb-2"><i class="bi bi-clipboard-check text-primary me-2"></i>Status Kelengkapan Data</h3>
+      <div class="row g-2 text-center">
+        <div class="col-4">
+          <div class="p-2 rounded bg-light">
+            <div class="h5 fw-bold text-success mb-0">{{ breakdown.valid_records }}</div>
+            <div class="text-muted" style="font-size: 0.72rem;">Valid</div>
+          </div>
+        </div>
+        <div class="col-4">
+          <div class="p-2 rounded bg-light">
+            <div class="h5 fw-bold text-danger mb-0">{{ breakdown.invalid_records }}</div>
+            <div class="text-muted" style="font-size: 0.72rem;">Perlu Diperbaiki</div>
+          </div>
+        </div>
+        <div class="col-4">
+          <div class="p-2 rounded bg-light">
+            <div class="h5 fw-bold text-warning mb-0">{{ breakdown.warning_records }}</div>
+            <div class="text-muted" style="font-size: 0.72rem;">Potensi Duplikat</div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -59,6 +84,7 @@
 <!-- Search & Filter -->
 <div class="bdoc-card p-3 mb-4">
   <form method="get" class="row g-2 align-items-end">
+    <input type="hidden" name="sheet" value="{{ active_sheet.pk }}">
     <div class="col-md-5">
       <label for="previewSearchInput" class="form-label small fw-semibold mb-1">Cari Nama Perusahaan / Alamat / Baris</label>
       <input
@@ -74,16 +100,16 @@
       <label for="previewStatusFilter" class="form-label small fw-semibold mb-1">Filter Status Data</label>
       <select id="previewStatusFilter" name="status" class="form-select form-select-sm">
         <option value="all" {% if status_filter == "all" %}selected{% endif %}>Semua Data ({{ total_all }})</option>
-        <option value="valid" {% if status_filter == "valid" %}selected{% endif %}>Valid ({{ bundle.breakdown.valid_records }})</option>
-        <option value="invalid" {% if status_filter == "invalid" %}selected{% endif %}>Tidak Valid ({{ bundle.breakdown.invalid_records }})</option>
-        <option value="warning" {% if status_filter == "warning" %}selected{% endif %}>Peringatan Duplikat ({{ bundle.breakdown.warning_records }})</option>
+        <option value="valid" {% if status_filter == "valid" %}selected{% endif %}>Valid ({{ breakdown.valid_records }})</option>
+        <option value="invalid" {% if status_filter == "invalid" %}selected{% endif %}>Perlu Diperbaiki ({{ breakdown.invalid_records }})</option>
+        <option value="warning" {% if status_filter == "warning" %}selected{% endif %}>Potensi Duplikat ({{ breakdown.warning_records }})</option>
       </select>
     </div>
     <div class="col-md-3 d-flex gap-2">
       <button type="submit" class="btn btn-primary btn-sm flex-grow-1">
         <i class="bi bi-search me-1"></i>Terapkan
       </button>
-      <a href="{% url 'data_mapping:excel_preview' %}" class="btn btn-outline-secondary btn-sm">Reset</a>
+      <a href="{% url 'data_mapping:excel_preview' upload.pk %}?sheet={{ active_sheet.pk }}" class="btn btn-outline-secondary btn-sm">Reset</a>
     </div>
   </form>
 </div>
@@ -92,11 +118,8 @@
 <div class="bdoc-card">
   <div class="p-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
     <div class="small text-muted">
-      Menampilkan <strong>{{ page_obj.start_index|default:0 }}–{{ page_obj.end_index|default:0 }}</strong> dari <strong>{{ total_filtered }}</strong> data cocok (total keseluruhan: <strong>{{ total_all }}</strong> baris).
+      Menampilkan <strong>{{ page_obj.start_index|default:0 }}&ndash;{{ page_obj.end_index|default:0 }}</strong> dari <strong>{{ total_filtered }}</strong> data cocok (total: <strong>{{ total_all }}</strong> baris).
     </div>
-    <span class="badge bg-light text-dark border">
-      File: {{ bundle.source_file_name }} | Sheet: {{ bundle.sheet_name }} (Header Baris {{ bundle.header_row }})
-    </span>
   </div>
 
   <div class="table-responsive">
@@ -116,24 +139,16 @@
             <td class="text-muted small">{{ forloop.counter0|add:page_obj.start_index }}</td>
             <td><span class="badge bg-light text-dark border">Baris {{ row.row_number }}</span></td>
             <td class="fw-semibold">
-              {% if row.nama_instansi %}
-                {{ row.nama_instansi }}
-              {% else %}
-                <span class="text-danger fst-italic">(Kosong)</span>
-              {% endif %}
+              {% if row.nama_instansi %}{{ row.nama_instansi }}{% else %}<span class="text-danger fst-italic">(Kosong)</span>{% endif %}
             </td>
             <td class="text-break">
-              {% if row.alamat %}
-                {{ row.alamat }}
-              {% else %}
-                <span class="text-danger fst-italic">(Kosong)</span>
-              {% endif %}
+              {% if row.alamat %}{{ row.alamat }}{% else %}<span class="text-danger fst-italic">(Kosong)</span>{% endif %}
             </td>
             <td>
-              {% if row.has_errors %}
-                <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle">Tidak Valid</span>
-              {% elif row.has_warnings %}
-                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Peringatan Duplikat</span>
+              {% if not row.is_valid %}
+                <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle">Perlu Diperbaiki</span>
+              {% elif row.has_duplicate_warning %}
+                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Potensi Duplikat</span>
               {% else %}
                 <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">Valid</span>
               {% endif %}
@@ -152,25 +167,18 @@
 
   {% if page_obj.has_other_pages %}
     <div class="p-3 border-top d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <div class="small text-muted">
-        Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}
-      </div>
+      <div class="small text-muted">Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}</div>
       <nav aria-label="Navigasi halaman preview">
         <ul class="pagination pagination-sm mb-0">
           {% if page_obj.has_previous %}
             <li class="page-item">
-              <a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ search_query|urlencode }}&status={{ status_filter }}">Sebelumnya</a>
+              <a class="page-link" href="?sheet={{ active_sheet.pk }}&page={{ page_obj.previous_page_number }}&q={{ search_query|urlencode }}&status={{ status_filter }}">Sebelumnya</a>
             </li>
-          {% else %}
-            <li class="page-item disabled"><span class="page-link">Sebelumnya</span></li>
           {% endif %}
-
           {% if page_obj.has_next %}
             <li class="page-item">
-              <a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ search_query|urlencode }}&status={{ status_filter }}">Berikutnya</a>
+              <a class="page-link" href="?sheet={{ active_sheet.pk }}&page={{ page_obj.next_page_number }}&q={{ search_query|urlencode }}&status={{ status_filter }}">Berikutnya</a>
             </li>
-          {% else %}
-            <li class="page-item disabled"><span class="page-link">Berikutnya</span></li>
           {% endif %}
         </ul>
       </nav>

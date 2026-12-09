@@ -39,18 +39,18 @@ def index(request: HttpRequest) -> HttpResponse:
 
     module_roadmap = [
         {
-            "name": "Pengolahan Excel (Excel Processing)",
-            "description": "Smart Excel Reader, upload file Excel, dan deteksi struktur header.",
-            "status": "Dalam Pengembangan",
-            "badge_class": "bg-warning-subtle text-warning-emphasis border border-warning-subtle",
+            "name": "Pengolahan Excel & Pemetaan Kolom",
+            "description": "Upload file Excel (.xlsx/.xls), deteksi sheet & header otomatis, serta pemetaan kolom.",
+            "status": "Aktif",
+            "badge_class": "bg-success-subtle text-success border border-success-subtle",
             "url_name": "excel_processing:index",
         },
         {
-            "name": "Pemetaan & Validasi Data (Data Mapping)",
-            "description": "Automatic Column Mapping ke field sistem serta validasi kelengkapan data.",
-            "status": "Dalam Pengembangan",
-            "badge_class": "bg-warning-subtle text-warning-emphasis border border-warning-subtle",
-            "url_name": "data_mapping:index",
+            "name": "Input Data Manual & Validasi Data",
+            "description": "Input perusahaan secara manual dan validasi kelengkapan data sebelum pembuatan surat.",
+            "status": "Aktif",
+            "badge_class": "bg-success-subtle text-success border border-success-subtle",
+            "url_name": "data_mapping:manual_entry",
         },
         {
             "name": "Manajemen Template (Document Templates)",

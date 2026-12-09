@@ -1,112 +1,154 @@
 document.addEventListener("DOMContentLoaded", () => {
   const container = document.getElementById("manualRowsContainer");
   const addBtn = document.getElementById("addManualRowBtn");
+  const resetBtn = document.getElementById("resetManualFormBtn");
+  const emptyTemplate = document.getElementById("manualEmptyFormTemplate");
+  const totalFormsInput = document.getElementById("id_companies-TOTAL_FORMS");
   const previewBody = document.getElementById("manualPreviewBody");
   const previewCount = document.getElementById("manualPreviewCount");
   const form = document.getElementById("manualEntryForm");
   const clientAlert = document.getElementById("clientValidationAlert");
   const clientMessage = document.getElementById("clientValidationMessage");
 
-  if (!container || !addBtn || !form) {
+  if (!container || !addBtn || !form || !totalFormsInput || !emptyTemplate) {
     return;
   }
 
-  function createRowElement(index, nameVal = "", addrVal = "") {
-    const wrapper = document.createElement("div");
-    wrapper.className = "manual-entry-row border rounded-3 p-3 bg-light";
-    wrapper.dataset.rowIndex = String(index);
-    wrapper.innerHTML = `
-      <div class="d-flex justify-content-between align-items-center mb-2">
-        <span class="badge bg-secondary row-number-badge">Data #${index}</span>
-        <button type="button" class="btn btn-outline-danger btn-sm btn-remove-manual-row" title="Hapus baris">
-          <i class="bi bi-trash me-1"></i>Hapus
-        </button>
-      </div>
-      <div class="row g-3">
-        <div class="col-md-5">
-          <label class="form-label small fw-semibold">Nama Perusahaan / Instansi <span class="text-danger">*</span></label>
-          <input type="text" name="nama_instansi" class="form-control manual-name-input" placeholder="Masukkan nama perusahaan atau instansi" required>
-        </div>
-        <div class="col-md-7">
-          <label class="form-label small fw-semibold">Alamat <span class="text-danger">*</span></label>
-          <input type="text" name="alamat" class="form-control manual-address-input" placeholder="Masukkan alamat lengkap perusahaan atau instansi" required>
-        </div>
-      </div>
-    `;
-    wrapper.querySelector(".manual-name-input").value = nameVal;
-    wrapper.querySelector(".manual-address-input").value = addrVal;
-    return wrapper;
+  function getActiveRows() {
+    return Array.from(container.querySelectorAll(".manual-entry-row")).filter(
+      (row) => !row.classList.contains("d-none")
+    );
   }
 
   function refreshRowNumbersAndPreview() {
-    const rows = Array.from(container.querySelectorAll(".manual-entry-row"));
+    const activeRows = getActiveRows();
     if (previewBody) {
       previewBody.innerHTML = "";
     }
 
-    rows.forEach((row, idx) => {
+    let filledCount = 0;
+    activeRows.forEach((row, idx) => {
       const num = idx + 1;
       row.dataset.rowIndex = String(num);
       const badge = row.querySelector(".row-number-badge");
       if (badge) {
-        badge.textContent = `Data #${num}`;
+        badge.textContent = `Data Perusahaan #${num}`;
       }
       const removeBtn = row.querySelector(".btn-remove-manual-row");
       if (removeBtn) {
-        removeBtn.disabled = rows.length <= 1;
+        removeBtn.disabled = activeRows.length <= 1;
       }
 
-      if (previewBody) {
-        const nameInput = row.querySelector(".manual-name-input");
-        const addrInput = row.querySelector(".manual-address-input");
-        const nameVal = nameInput ? nameInput.value.trim() : "";
-        const addrVal = addrInput ? addrInput.value.trim() : "";
+      const nameInput = row.querySelector(".manual-name-input");
+      const addrInput = row.querySelector(".manual-address-input");
+      const nameVal = nameInput ? nameInput.value.trim() : "";
+      const addrVal = addrInput ? addrInput.value.trim() : "";
+      if (nameVal || addrVal) {
+        filledCount += 1;
+      }
 
+      if (previewBody && (nameVal || addrVal)) {
+        const isRowValid = Boolean(nameVal && addrVal);
         const tr = document.createElement("tr");
+
         const tdNum = document.createElement("td");
         tdNum.className = "text-muted";
-        tdNum.textContent = String(num);
+        tdNum.textContent = String(filledCount);
 
         const tdName = document.createElement("td");
-        tdName.textContent = nameVal || "(belum diisi)";
-        if (!nameVal) tdName.className = "text-muted fst-italic";
+        tdName.textContent = nameVal || "(Belum diisi)";
+        if (!nameVal) tdName.className = "text-danger fst-italic";
 
         const tdAddr = document.createElement("td");
-        tdAddr.textContent = addrVal || "(belum diisi)";
-        if (!addrVal) tdAddr.className = "text-muted fst-italic";
+        tdAddr.textContent = addrVal || "(Belum diisi)";
+        if (!addrVal) tdAddr.className = "text-danger fst-italic";
+
+        const tdStatus = document.createElement("td");
+        const statusSpan = document.createElement("span");
+        statusSpan.className = isRowValid
+          ? "badge bg-success-subtle text-success-emphasis border border-success-subtle"
+          : "badge bg-warning-subtle text-warning-emphasis border border-warning-subtle";
+        statusSpan.textContent = isRowValid ? "Valid" : "Perlu Dilengkapi";
+        tdStatus.appendChild(statusSpan);
 
         tr.appendChild(tdNum);
         tr.appendChild(tdName);
         tr.appendChild(tdAddr);
+        tr.appendChild(tdStatus);
         previewBody.appendChild(tr);
       }
     });
 
+    if (previewBody && filledCount === 0) {
+      previewBody.innerHTML = `
+        <tr>
+          <td colspan="4" class="text-center text-muted py-3">
+            Belum ada data perusahaan. Silakan tambahkan data secara manual.
+          </td>
+        </tr>
+      `;
+    }
+
     if (previewCount) {
-      previewCount.textContent = `${rows.length} Baris`;
+      previewCount.textContent = `${filledCount} Baris`;
     }
   }
 
   addBtn.addEventListener("click", () => {
-    const nextIndex = container.querySelectorAll(".manual-entry-row").length + 1;
-    const newRow = createRowElement(nextIndex);
-    container.appendChild(newRow);
-    refreshRowNumbersAndPreview();
-    const firstInput = newRow.querySelector(".manual-name-input");
-    if (firstInput) firstInput.focus();
+    const formIndex = parseInt(totalFormsInput.value, 10) || 0;
+    const html = emptyTemplate.innerHTML
+      .replace(/__prefix__/g, String(formIndex))
+      .replace(/__NUM__/g, String(getActiveRows().length + 1));
+
+    const wrapper = document.createElement("div");
+    wrapper.innerHTML = html.trim();
+    const newRow = wrapper.firstElementChild;
+    if (newRow) {
+      container.appendChild(newRow);
+      totalFormsInput.value = String(formIndex + 1);
+      refreshRowNumbersAndPreview();
+      const firstInput = newRow.querySelector(".manual-name-input");
+      if (firstInput) firstInput.focus();
+    }
   });
 
   container.addEventListener("click", (event) => {
     const removeBtn = event.target.closest(".btn-remove-manual-row");
     if (!removeBtn) return;
-    const rows = container.querySelectorAll(".manual-entry-row");
-    if (rows.length <= 1) return;
+    const activeRows = getActiveRows();
+    if (activeRows.length <= 1) return;
+
     const row = removeBtn.closest(".manual-entry-row");
-    if (row) {
-      row.remove();
-      refreshRowNumbersAndPreview();
+    if (!row) return;
+
+    const nameVal = row.querySelector(".manual-name-input")?.value.trim();
+    const addrVal = row.querySelector(".manual-address-input")?.value.trim();
+    if ((nameVal || addrVal) && !window.confirm("Hapus kartu data perusahaan ini?")) {
+      return;
     }
+
+    const deleteCheckbox = row.querySelector("input[type='checkbox'][name$='-DELETE']");
+    if (deleteCheckbox) {
+      deleteCheckbox.checked = true;
+      row.classList.add("d-none");
+    } else {
+      row.remove();
+    }
+    refreshRowNumbersAndPreview();
   });
+
+  if (resetBtn) {
+    resetBtn.addEventListener("click", (event) => {
+      const hasContent = getActiveRows().some((row) => {
+        const n = row.querySelector(".manual-name-input")?.value.trim();
+        const a = row.querySelector(".manual-address-input")?.value.trim();
+        return Boolean(n || a);
+      });
+      if (hasContent && !window.confirm("Reset seluruh isi formulir input manual?")) {
+        event.preventDefault();
+      }
+    });
+  }
 
   container.addEventListener("input", (event) => {
     if (event.target.matches(".manual-name-input, .manual-address-input")) {
@@ -121,9 +163,9 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    const rows = Array.from(container.querySelectorAll(".manual-entry-row"));
+    const activeRows = getActiveRows();
     const invalidIndexes = [];
-    rows.forEach((row, idx) => {
+    activeRows.forEach((row, idx) => {
       const nameInput = row.querySelector(".manual-name-input");
       const addrInput = row.querySelector(".manual-address-input");
       const nameOk = Boolean(nameInput && nameInput.value.trim());
@@ -138,7 +180,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (invalidIndexes.length > 0) {
       event.preventDefault();
       if (clientAlert && clientMessage) {
-        clientMessage.textContent = `Nama Perusahaan/Instansi dan Alamat wajib diisi pada baris ke-${invalidIndexes.join(", ")}.`;
+        clientMessage.textContent = `Nama Perusahaan/Instansi dan Alamat wajib diisi pada Data Perusahaan #${invalidIndexes.join(", #")}.`;
         clientAlert.classList.remove("d-none");
       }
     } else if (clientAlert) {
