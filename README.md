@@ -44,7 +44,8 @@ B-Doc/
 ├── apps/
 │   ├── accounts/            # Custom User Model, login/logout, profil, admin user
 │   ├── dashboard/           # Dashboard utama & navigasi modul
-│   ├── excel_processing/    # Fondasi upload, reader, header detection, mapping, validasi
+│   ├── excel_processing/    # Fondasi upload, reader, dan header detection
+│   ├── data_mapping/        # Fondasi automatic column mapping & validasi data
 │   ├── document_templates/  # Fondasi manajemen template surat
 │   ├── document_generation/ # Fondasi pembuatan Word & konversi PDF
 │   ├── document_archive/    # Fondasi arsip hasil dokumen

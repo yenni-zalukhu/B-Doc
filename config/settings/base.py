@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "apps.accounts.apps.AccountsConfig",
     "apps.dashboard.apps.DashboardConfig",
     "apps.excel_processing.apps.ExcelProcessingConfig",
+    "apps.data_mapping.apps.DataMappingConfig",
     "apps.document_templates.apps.DocumentTemplatesConfig",
     "apps.document_generation.apps.DocumentGenerationConfig",
     "apps.document_archive.apps.DocumentArchiveConfig",

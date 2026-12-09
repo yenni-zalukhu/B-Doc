@@ -10,6 +10,7 @@ urlpatterns = [
     path("accounts/", include("apps.accounts.urls")),
     path("", include("apps.dashboard.urls")),
     path("excel/", include("apps.excel_processing.urls")),
+    path("mapping/", include("apps.data_mapping.urls")),
     path("templates-surat/", include("apps.document_templates.urls")),
     path("generate/", include("apps.document_generation.urls")),
     path("archive/", include("apps.document_archive.urls")),
