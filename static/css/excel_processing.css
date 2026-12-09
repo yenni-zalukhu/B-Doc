@@ -1,0 +1,91 @@
+/* Styling khusus modul Upload Excel & Smart Excel Reader B-Doc */
+
+.bdoc-dropzone {
+  border: 2px dashed #bfd4c7;
+  border-radius: 0.85rem;
+  background-color: #f9fcfa;
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.15s ease;
+}
+
+.bdoc-dropzone:hover,
+.bdoc-dropzone:focus-within {
+  border-color: var(--bdoc-green);
+  background-color: var(--bdoc-green-soft);
+}
+
+.bdoc-dropzone.is-dragover {
+  border-color: var(--bdoc-green-dark);
+  background-color: #dcf2e5;
+  transform: scale(1.005);
+}
+
+.bdoc-dropzone-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 1rem;
+  background-color: var(--bdoc-green-soft);
+  color: var(--bdoc-green);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.85rem;
+  margin-bottom: 1rem;
+}
+
+.bdoc-sheet-pill {
+  border: 1px solid var(--bdoc-border);
+  border-radius: 0.65rem;
+  background-color: #ffffff;
+  color: var(--bdoc-text);
+  padding: 0.55rem 0.9rem;
+  transition: all 0.15s ease;
+}
+
+.bdoc-sheet-pill:hover {
+  border-color: var(--bdoc-green);
+  background-color: var(--bdoc-green-soft);
+}
+
+.bdoc-sheet-pill.is-active {
+  border-color: var(--bdoc-green);
+  background-color: var(--bdoc-green);
+  color: #ffffff;
+}
+
+.bdoc-sheet-pill.is-active .text-muted {
+  color: rgba(255, 255, 255, 0.82) !important;
+}
+
+.bdoc-preview-table-wrap {
+  max-height: 540px;
+  overflow: auto;
+  border: 1px solid var(--bdoc-border);
+  border-radius: 0.65rem;
+}
+
+.bdoc-preview-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-color: #f8fafc;
+  border-bottom: 2px solid var(--bdoc-border);
+  white-space: nowrap;
+}
+
+.bdoc-preview-table td {
+  max-width: 280px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bdoc-col-chip {
+  background-color: #f8fafc;
+  border: 1px solid var(--bdoc-border);
+  border-radius: 0.55rem;
+  padding: 0.45rem 0.7rem;
+  font-size: 0.83rem;
+}
