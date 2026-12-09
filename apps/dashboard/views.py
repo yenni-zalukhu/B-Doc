@@ -1,83 +1,46 @@
 from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import render
+from django.utils import timezone
+
+from apps.accounts.permissions import is_administrator
+
+from . import services
+
+QUICK_ACTIONS = [
+    {"label": "Upload Excel", "icon": "bi-cloud-arrow-up", "url_name": "excel_processing:index"},
+    {"label": "Template Surat", "icon": "bi-file-earmark-richtext", "url_name": "document_templates:index"},
+    {"label": "Generate Dokumen", "icon": "bi-lightning-charge", "url_name": "document_generation:index"},
+    {"label": "Arsip Dokumen", "icon": "bi-archive", "url_name": "document_archive:index"},
+]
+
+WORKFLOW_STEPS = [
+    "Upload file Excel",
+    "Sistem membaca sheet & header",
+    "Pencocokan kolom otomatis",
+    "Periksa & perbaiki mapping",
+    "Validasi data",
+    "Pilih jenis surat & template",
+    "Generate Word/PDF",
+    "Dokumen tersimpan di arsip",
+]
 
 
 @login_required
 def index(request: HttpRequest) -> HttpResponse:
-    """Menampilkan halaman dashboard utama B-Doc."""
-    placeholder_stats = [
-        {
-            "title": "File Excel Diproses",
-            "value": "0",
-            "subtitle": "Data placeholder — modul belum aktif",
-            "icon": "bi-file-earmark-spreadsheet",
-            "accent": "success",
-        },
-        {
-            "title": "Template Surat",
-            "value": "0",
-            "subtitle": "Data placeholder — modul belum aktif",
-            "icon": "bi-file-earmark-richtext",
-            "accent": "primary",
-        },
-        {
-            "title": "Dokumen Dihasilkan",
-            "value": "0",
-            "subtitle": "Data placeholder — modul belum aktif",
-            "icon": "bi-files",
-            "accent": "success",
-        },
-        {
-            "title": "Arsip Dokumen PDF",
-            "value": "0",
-            "subtitle": "Data placeholder — modul belum aktif",
-            "icon": "bi-archive",
-            "accent": "primary",
-        },
-    ]
-
-    module_roadmap = [
-        {
-            "name": "Pengolahan Excel (Excel Processing)",
-            "description": "Smart Excel Reader, deteksi header, pemetaan kolom otomatis, dan validasi data.",
-            "status": "Dalam Pengembangan",
-            "badge_class": "bg-warning-subtle text-warning-emphasis border border-warning-subtle",
-            "url_name": "excel_processing:index",
-        },
-        {
-            "name": "Manajemen Template (Document Templates)",
-            "description": "Pengelolaan template surat Word (.docx) beserta variabel placeholder.",
-            "status": "Dalam Pengembangan",
-            "badge_class": "bg-warning-subtle text-warning-emphasis border border-warning-subtle",
-            "url_name": "document_templates:index",
-        },
-        {
-            "name": "Pembuatan Dokumen (Document Generation)",
-            "description": "Bulk document generation dari data tervalidasi ke Word dan konversi PDF.",
-            "status": "Dalam Pengembangan",
-            "badge_class": "bg-warning-subtle text-warning-emphasis border border-warning-subtle",
-            "url_name": "document_generation:index",
-        },
-        {
-            "name": "Arsip Dokumen (Document Archive)",
-            "description": "Penyimpanan terpusat, pencarian, dan pengunduhan dokumen hasil generate.",
-            "status": "Dalam Pengembangan",
-            "badge_class": "bg-warning-subtle text-warning-emphasis border border-warning-subtle",
-            "url_name": "document_archive:index",
-        },
-        {
-            "name": "Log Aktivitas (Activity Logs)",
-            "description": "Pencatatan jejak aktivitas pengguna (login/logout) untuk audit internal.",
-            "status": "Aktif (Dasar)",
-            "badge_class": "bg-success-subtle text-success border border-success-subtle",
-            "url_name": "activity_logs:index",
-        },
-    ]
-
+    """Dashboard utama B-Doc dengan statistik aktual dari database."""
+    user = request.user
     context = {
         "page_title": "Dashboard",
-        "placeholder_stats": placeholder_stats,
-        "module_roadmap": module_roadmap,
+        "greeting": services.get_greeting(),
+        "today": timezone.localtime(),
+        "stats": services.get_dashboard_stats(user),
+        "recent_activities": services.get_recent_activities(user),
+        "activity_chart": services.get_activity_chart(user),
+        "quick_actions": QUICK_ACTIONS,
+        "workflow_steps": WORKFLOW_STEPS,
+        "is_admin": is_administrator(user),
     }
+    if context["is_admin"]:
+        context["user_summary"] = services.get_user_summary()
     return render(request, "dashboard/index.html", context)

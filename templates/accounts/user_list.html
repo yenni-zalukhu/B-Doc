@@ -1,0 +1,131 @@
+{% extends "base/base.html" %}
+
+{% block content %}
+<div class="bdoc-card p-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h2 class="h5 fw-bold mb-1">Manajemen Pengguna</h2>
+      <p class="text-muted small mb-0">
+        Total <strong>{{ total_users }}</strong> akun terdaftar ({{ active_users }} aktif).
+      </p>
+    </div>
+    <a href="{% url 'accounts:user_create' %}" class="btn btn-bdoc-primary btn-sm">
+      <i class="bi bi-person-plus me-1"></i>Tambah Pengguna
+    </a>
+  </div>
+
+  <form method="get" class="row g-2 align-items-end mb-4">
+    <div class="col-md-5">
+      <label for="{{ filter_form.q.id_for_label }}" class="form-label small fw-semibold">{{ filter_form.q.label }}</label>
+      {{ filter_form.q }}
+    </div>
+    <div class="col-md-3">
+      <label for="{{ filter_form.role.id_for_label }}" class="form-label small fw-semibold">{{ filter_form.role.label }}</label>
+      {{ filter_form.role }}
+    </div>
+    <div class="col-md-2">
+      <label for="{{ filter_form.status.id_for_label }}" class="form-label small fw-semibold">{{ filter_form.status.label }}</label>
+      {{ filter_form.status }}
+    </div>
+    <div class="col-md-2 d-flex gap-2">
+      <button type="submit" class="btn btn-outline-secondary w-100">
+        <i class="bi bi-search me-1"></i>Filter
+      </button>
+      {% if request.GET %}
+        <a href="{% url 'accounts:user_list' %}" class="btn btn-outline-light text-dark border" title="Reset filter">
+          <i class="bi bi-x-lg"></i>
+        </a>
+      {% endif %}
+    </div>
+  </form>
+
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Pengguna</th>
+          <th>NPP / Unit Kerja</th>
+          <th>Peran</th>
+          <th>Status</th>
+          <th>Login Terakhir</th>
+          <th class="text-end">Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in page_obj %}
+          <tr>
+            <td>
+              <div class="fw-semibold">{{ item.get_display_name }}</div>
+              <div class="small text-muted">@{{ item.username }}{% if item.email %} &middot; {{ item.email }}{% endif %}</div>
+            </td>
+            <td class="small">
+              <div>{{ item.employee_id|default:"-" }}</div>
+              <div class="text-muted">{{ item.department|default:"-" }}</div>
+            </td>
+            <td>
+              <span class="badge {% if item.role == 'admin' %}bg-primary-subtle text-primary-emphasis border border-primary-subtle{% else %}bg-light text-dark border{% endif %}">
+                {{ item.get_role_display }}
+              </span>
+            </td>
+            <td>
+              {% if item.is_active %}
+                <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">Aktif</span>
+              {% else %}
+                <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle">Nonaktif</span>
+              {% endif %}
+            </td>
+            <td class="small text-muted text-nowrap">
+              {{ item.last_login|date:"d M Y H:i"|default:"Belum pernah" }}
+            </td>
+            <td class="text-end text-nowrap">
+              <a href="{% url 'accounts:user_edit' item.pk %}" class="btn btn-outline-secondary btn-sm" title="Edit">
+                <i class="bi bi-pencil"></i>
+              </a>
+              <a href="{% url 'accounts:user_reset_password' item.pk %}" class="btn btn-outline-secondary btn-sm" title="Reset Kata Sandi">
+                <i class="bi bi-key"></i>
+              </a>
+              {% if item.pk != user.pk %}
+                <form method="post" action="{% url 'accounts:user_toggle_active' item.pk %}" class="d-inline">
+                  {% csrf_token %}
+                  {% if item.is_active %}
+                    <button type="submit" class="btn btn-outline-danger btn-sm" title="Nonaktifkan"
+                            onclick="return confirm('Nonaktifkan akun {{ item.username }}?')">
+                      <i class="bi bi-person-slash"></i>
+                    </button>
+                  {% else %}
+                    <button type="submit" class="btn btn-outline-success btn-sm" title="Aktifkan">
+                      <i class="bi bi-person-check"></i>
+                    </button>
+                  {% endif %}
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="6" class="text-center text-muted py-4">Tidak ada pengguna yang sesuai filter.</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if page_obj.has_other_pages %}
+    <nav class="mt-3 d-flex justify-content-between align-items-center" aria-label="Navigasi halaman">
+      <div class="small text-muted">Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}</div>
+      <ul class="pagination pagination-sm mb-0">
+        {% if page_obj.has_previous %}
+          <li class="page-item">
+            <a class="page-link" href="?page={{ page_obj.previous_page_number }}{% if request.GET.q %}&q={{ request.GET.q|urlencode }}{% endif %}{% if request.GET.role %}&role={{ request.GET.role|urlencode }}{% endif %}{% if request.GET.status %}&status={{ request.GET.status|urlencode }}{% endif %}">Sebelumnya</a>
+          </li>
+        {% endif %}
+        {% if page_obj.has_next %}
+          <li class="page-item">
+            <a class="page-link" href="?page={{ page_obj.next_page_number }}{% if request.GET.q %}&q={{ request.GET.q|urlencode }}{% endif %}{% if request.GET.role %}&role={{ request.GET.role|urlencode }}{% endif %}{% if request.GET.status %}&status={{ request.GET.status|urlencode }}{% endif %}">Berikutnya</a>
+          </li>
+        {% endif %}
+      </ul>
+    </nav>
+  {% endif %}
+</div>
+{% endblock %}

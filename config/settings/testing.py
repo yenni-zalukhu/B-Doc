@@ -12,3 +12,6 @@ DATABASES = {
         "NAME": ":memory:",
     }
 }
+
+# Gunakan hasher cepat khusus lingkungan pengujian otomatis untuk mempercepat eksekusi test.
+PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]

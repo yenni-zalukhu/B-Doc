@@ -56,13 +56,21 @@
     </a>
     <a
       href="{% url 'accounts:profile' %}"
-      class="bdoc-nav-link {% if request.resolver_match.app_name == 'accounts' %}active{% endif %}"
+      class="bdoc-nav-link {% if request.resolver_match.app_name == 'accounts' and request.resolver_match.url_name == 'profile' %}active{% endif %}"
     >
       <span><i class="bi bi-person-badge me-2"></i>Profil Saya</span>
     </a>
+    {% if user.is_administrator %}
+    <a
+      href="{% url 'accounts:user_list' %}"
+      class="bdoc-nav-link {% if request.resolver_match.app_name == 'accounts' and request.resolver_match.url_name != 'profile' %}active{% endif %}"
+    >
+      <span><i class="bi bi-people me-2"></i>Manajemen Pengguna</span>
+    </a>
+    {% endif %}
     {% if user.is_staff %}
     <a href="{% url 'admin:index' %}" class="bdoc-nav-link">
-      <span><i class="bi bi-shield-lock me-2"></i>Admin Panel</span>
+      <span><i class="bi bi-shield-lock me-2"></i>Django Admin</span>
     </a>
     {% endif %}
   </nav>

@@ -1,6 +1,7 @@
-from django.contrib.auth.signals import user_logged_in, user_logged_out
+from django.contrib.auth.signals import user_logged_in, user_logged_out, user_login_failed
 from django.dispatch import receiver
 
+from .constants import Action, Module
 from .services import record_activity
 
 
@@ -9,9 +10,22 @@ def log_user_login(sender, request, user, **kwargs) -> None:
     """Mencatat aktivitas login pengguna ke ActivityLog."""
     record_activity(
         user=user,
-        action="LOGIN",
-        module="accounts",
+        action=Action.LOGIN,
+        module=Module.ACCOUNTS,
         description=f"Pengguna {user.username} masuk ke sistem.",
+        request=request,
+    )
+
+
+@receiver(user_login_failed)
+def log_user_login_failed(sender, credentials, request=None, **kwargs) -> None:
+    """Mencatat percobaan login yang gagal (tanpa menyimpan kata sandi)."""
+    identifier = str(credentials.get("username", ""))[:150]
+    record_activity(
+        user=None,
+        action=Action.LOGIN_FAILED,
+        module=Module.ACCOUNTS,
+        description=f"Percobaan login gagal untuk '{identifier}'.",
         request=request,
     )
 
@@ -23,8 +37,8 @@ def log_user_logout(sender, request, user, **kwargs) -> None:
         return
     record_activity(
         user=user,
-        action="LOGOUT",
-        module="accounts",
+        action=Action.LOGOUT,
+        module=Module.ACCOUNTS,
         description=f"Pengguna {user.username} keluar dari sistem.",
         request=request,
     )
