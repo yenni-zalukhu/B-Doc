@@ -1,0 +1,329 @@
+{% extends "base/base.html" %}
+{% load static %}
+
+{% block extra_css %}
+<link href="{% static 'css/excel_processing.css' %}" rel="stylesheet">
+{% endblock %}
+
+{% block content %}
+<!-- Header Detail -->
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+  <div>
+    <div class="d-flex align-items-center gap-2 mb-1">
+      <h2 class="h4 fw-bold mb-0">{{ upload.original_filename }}</h2>
+      {% if upload.status == "parsed" %}
+        <span class="badge bg-success-subtle text-success border border-success-subtle">Berhasil Dibaca</span>
+      {% elif upload.status == "failed" %}
+        <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Gagal Dibaca</span>
+      {% else %}
+        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Menunggu</span>
+      {% endif %}
+    </div>
+    <div class="small text-muted">
+      Diunggah oleh <strong>{{ upload.uploaded_by.get_display_name }}</strong>
+      pada {{ upload.created_at|date:"d M Y, H:i" }} &bull; {{ upload.formatted_size }} &bull; {{ upload.sheet_count }} sheet
+    </div>
+  </div>
+
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'excel_processing:history' %}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-arrow-left me-1"></i>Riwayat
+    </a>
+    <a href="{% url 'excel_processing:index' %}" class="btn btn-outline-success btn-sm">
+      <i class="bi bi-cloud-arrow-up me-1"></i>Upload Baru
+    </a>
+    {% if can_delete %}
+      <button
+        type="button"
+        class="btn btn-outline-danger btn-sm"
+        data-bs-toggle="modal"
+        data-bs-target="#deleteUploadModal"
+        data-delete-url="{% url 'excel_processing:delete' upload.pk %}"
+        data-filename="{{ upload.original_filename }}"
+      >
+        <i class="bi bi-trash me-1"></i>Hapus
+      </button>
+    {% endif %}
+  </div>
+</div>
+
+{% if upload.status == "failed" %}
+  <div class="alert alert-danger d-flex align-items-start gap-2 mb-4" role="alert">
+    <i class="bi bi-exclamation-octagon-fill fs-5 mt-1"></i>
+    <div>
+      <div class="fw-semibold">Pembacaan File Excel Gagal</div>
+      <div class="small">{{ upload.error_message|default:"File tidak dapat diproses." }}</div>
+    </div>
+  </div>
+{% endif %}
+
+{% if sheets %}
+  <!-- Panel Pemilihan Sheet -->
+  <div class="bdoc-card p-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <div>
+        <h3 class="h6 fw-bold mb-0">Daftar Sheet dalam Workbook ({{ sheets|length }})</h3>
+        <div class="small text-muted">Pilih sheet yang akan diproses dan ditampilkan pratinjau datanya.</div>
+      </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2">
+      {% for sheet in sheets %}
+        <form method="post" action="{% url 'excel_processing:select_sheet' upload.pk %}" class="d-inline">
+          {% csrf_token %}
+          <input type="hidden" name="sheet_id" value="{{ sheet.pk }}">
+          <button
+            type="submit"
+            class="bdoc-sheet-pill text-start {% if active_sheet and sheet.pk == active_sheet.pk %}is-active{% endif %}"
+          >
+            <div class="fw-semibold small">
+              <i class="bi bi-table me-1"></i>{{ sheet.sheet_name }}
+            </div>
+            <div class="text-muted" style="font-size: 0.74rem;">
+              {{ sheet.data_row_count }} baris data &bull; {{ sheet.total_columns }} kolom
+            </div>
+          </button>
+        </form>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if active_sheet %}
+    <!-- Ringkasan Struktur Sheet & Deteksi Header -->
+    <div class="row g-3 mb-4">
+      <div class="col-sm-6 col-xl-3">
+        <div class="bdoc-card p-3 h-100">
+          <div class="text-muted small">Sheet Aktif</div>
+          <div class="fw-bold fs-5 text-truncate">{{ active_sheet.sheet_name }}</div>
+          <div class="small text-muted">Indeks sheet #{{ active_sheet.sheet_index|add:1 }}</div>
+        </div>
+      </div>
+      <div class="col-sm-6 col-xl-3">
+        <div class="bdoc-card p-3 h-100">
+          <div class="text-muted small">Dimensi Sheet</div>
+          <div class="fw-bold fs-5">{{ active_sheet.total_rows }} baris &times; {{ active_sheet.total_columns }} kolom</div>
+          <div class="small text-muted">{{ active_sheet.data_row_count }} baris data siap diproses</div>
+        </div>
+      </div>
+      <div class="col-sm-6 col-xl-3">
+        <div class="bdoc-card p-3 h-100">
+          <div class="text-muted small">Deteksi Baris Header</div>
+          <div class="fw-bold fs-5">Baris ke-{{ active_sheet.header_row }}</div>
+          <div class="small text-muted">
+            {% if active_sheet.header_row == active_sheet.detected_header_row %}
+              Terdeteksi otomatis oleh Smart Reader
+            {% else %}
+              Disesuaikan manual (otomatis: baris {{ active_sheet.detected_header_row }})
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      <div class="col-sm-6 col-xl-3">
+        <div class="bdoc-card p-3 h-100">
+          <div class="text-muted small mb-1">Ubah Baris Header Manual</div>
+          {% if header_form %}
+            <form method="post" action="{% url 'excel_processing:update_header_row' upload.pk %}" class="d-flex gap-2 align-items-center">
+              {% csrf_token %}
+              {{ header_form.sheet_id }}
+              <input
+                type="number"
+                name="header_row"
+                value="{{ active_sheet.header_row }}"
+                min="1"
+                max="{{ active_sheet.total_rows|default:1 }}"
+                class="form-control form-control-sm"
+                style="max-width: 90px;"
+                aria-label="Nomor baris header"
+              >
+              <button type="submit" class="btn btn-sm btn-outline-primary text-nowrap">Terapkan</button>
+            </form>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Daftar Kolom Terdeteksi -->
+    <div class="bdoc-card p-4 mb-4">
+      <h3 class="h6 fw-bold mb-3">
+        <i class="bi bi-layout-three-columns text-success me-2"></i>Kolom Terdeteksi ({{ active_sheet.columns_metadata|length }})
+      </h3>
+      {% if active_sheet.columns_metadata %}
+        <div class="d-flex flex-wrap gap-2">
+          {% for col in active_sheet.columns_metadata %}
+            <div class="bdoc-col-chip">
+              <span class="badge bg-secondary-subtle text-secondary me-1">{{ col.column_letter }}</span>
+              <span class="fw-semibold">{{ col.name }}</span>
+              <span class="text-muted ms-1">({{ col.inferred_type }})</span>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-muted small mb-0">Tidak ada kolom yang terdeteksi pada sheet ini.</p>
+      {% endif %}
+    </div>
+
+    <!-- Preview Data Excel + Pagination -->
+    <div class="bdoc-card p-4 mb-4">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+        <div>
+          <h3 class="h6 fw-bold mb-0">Preview Data Excel</h3>
+          <div class="small text-muted">Menampilkan isi data berdasarkan baris header ke-{{ active_sheet.header_row }}.</div>
+        </div>
+
+        <form method="get" class="d-flex flex-wrap align-items-center gap-2">
+          <input type="hidden" name="sheet" value="{{ active_sheet.pk }}">
+          <input
+            type="text"
+            name="q"
+            value="{{ row_query }}"
+            class="form-control form-control-sm"
+            placeholder="Cari isi baris..."
+            style="width: 210px;"
+          >
+          <select name="per_page" class="form-select form-select-sm" style="width: auto;" onchange="this.form.submit()">
+            {% for size in allowed_page_sizes %}
+              <option value="{{ size }}" {% if page_size == size %}selected{% endif %}>{{ size }} baris/hal</option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="btn btn-sm btn-outline-secondary">Cari</button>
+        </form>
+      </div>
+
+      {% if page_obj and page_obj.object_list %}
+        <div class="bdoc-preview-table-wrap">
+          <table class="table table-sm table-hover align-middle mb-0 bdoc-preview-table">
+            <thead>
+              <tr>
+                <th class="text-center text-muted" style="width: 72px;">Baris</th>
+                {% for col in active_sheet.columns_metadata %}
+                  <th>
+                    <div>{{ col.name }}</div>
+                    <div class="fw-normal text-muted" style="font-size: 0.7rem;">Kolom {{ col.column_letter }}</div>
+                  </th>
+                {% endfor %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in page_obj.object_list %}
+                <tr>
+                  <td class="text-center text-muted small fw-semibold">{{ row.row_number }}</td>
+                  {% for cell in row.raw_cells %}
+                    <td title="{{ cell|default_if_none:'' }}">
+                      {% if cell is not None and cell != "" %}
+                        {{ cell }}
+                      {% else %}
+                        <span class="text-muted fst-italic">&mdash;</span>
+                      {% endif %}
+                    </td>
+                  {% endfor %}
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Pagination -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+          <div class="small text-muted">
+            Menampilkan {{ page_obj.start_index }}&ndash;{{ page_obj.end_index }} dari {{ page_obj.paginator.count }} baris data
+            (Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }})
+          </div>
+          {% if page_obj.paginator.num_pages > 1 %}
+            <nav aria-label="Pagination preview data Excel">
+              <ul class="pagination pagination-sm mb-0">
+                {% if page_obj.has_previous %}
+                  <li class="page-item">
+                    <a class="page-link" href="?sheet={{ active_sheet.pk }}&page=1&per_page={{ page_size }}&q={{ row_query|urlencode }}">Awal</a>
+                  </li>
+                  <li class="page-item">
+                    <a class="page-link" href="?sheet={{ active_sheet.pk }}&page={{ page_obj.previous_page_number }}&per_page={{ page_size }}&q={{ row_query|urlencode }}">Sebelumnya</a>
+                  </li>
+                {% else %}
+                  <li class="page-item disabled"><span class="page-link">Awal</span></li>
+                  <li class="page-item disabled"><span class="page-link">Sebelumnya</span></li>
+                {% endif %}
+
+                {% for num in page_obj.paginator.page_range %}
+                  {% if num == page_obj.number %}
+                    <li class="page-item active"><span class="page-link">{{ num }}</span></li>
+                  {% elif num >= page_obj.number|add:"-2" and num <= page_obj.number|add:"2" %}
+                    <li class="page-item">
+                      <a class="page-link" href="?sheet={{ active_sheet.pk }}&page={{ num }}&per_page={{ page_size }}&q={{ row_query|urlencode }}">{{ num }}</a>
+                    </li>
+                  {% endif %}
+                {% endfor %}
+
+                {% if page_obj.has_next %}
+                  <li class="page-item">
+                    <a class="page-link" href="?sheet={{ active_sheet.pk }}&page={{ page_obj.next_page_number }}&per_page={{ page_size }}&q={{ row_query|urlencode }}">Berikutnya</a>
+                  </li>
+                  <li class="page-item">
+                    <a class="page-link" href="?sheet={{ active_sheet.pk }}&page={{ page_obj.paginator.num_pages }}&per_page={{ page_size }}&q={{ row_query|urlencode }}">Akhir</a>
+                  </li>
+                {% else %}
+                  <li class="page-item disabled"><span class="page-link">Berikutnya</span></li>
+                  <li class="page-item disabled"><span class="page-link">Akhir</span></li>
+                {% endif %}
+              </ul>
+            </nav>
+          {% endif %}
+        </div>
+      {% else %}
+        <div class="text-center py-4 text-muted small">
+          Tidak ada baris data yang ditampilkan pada sheet ini.
+        </div>
+      {% endif %}
+    </div>
+
+    <!-- Banner Kesiapan Integrasi ke Automatic Column Mapping -->
+    {% if upload.status == "parsed" %}
+      <div class="bdoc-card p-4 border-success-subtle bg-light">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+          <div>
+            <div class="fw-bold text-success mb-1">
+              <i class="bi bi-diagram-3 me-1"></i>Siap untuk Pemetaan Kolom Otomatis (Automatic Column Mapping)
+            </div>
+            <div class="small text-muted">
+              Sheet <strong>{{ active_sheet.sheet_name }}</strong> ({{ active_sheet.data_row_count }} baris,
+              {{ active_sheet.total_columns }} kolom) telah tersedia melalui layanan integrasi modul Excel Processing.
+            </div>
+          </div>
+          <a href="{% url 'excel_processing:mapping_payload' upload.pk %}?sheet={{ active_sheet.pk }}&limit=5" target="_blank" class="btn btn-sm btn-outline-success">
+            <i class="bi bi-braces me-1"></i>Lihat Sampel Payload Integrasi (JSON)
+          </a>
+        </div>
+      </div>
+    {% endif %}
+  {% endif %}
+{% endif %}
+
+{% if can_delete %}
+<!-- Modal Konfirmasi Hapus -->
+<div class="modal fade" id="deleteUploadModal" tabindex="-1" aria-labelledby="deleteUploadModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold" id="deleteUploadModalLabel">Konfirmasi Hapus File</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+      </div>
+      <div class="modal-body">
+        Apakah Anda yakin ingin menghapus file <strong id="deleteModalFilename"></strong>? Tindakan ini tidak dapat dibatalkan.
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Batal</button>
+        <form id="deleteUploadForm" method="post" action="">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-danger">
+            <i class="bi bi-trash me-1"></i>Ya, Hapus File
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/excel_processing.js' %}"></script>
+{% endblock %}
