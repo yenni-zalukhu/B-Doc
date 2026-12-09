@@ -111,9 +111,17 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 # Autentikasi
+AUTHENTICATION_BACKENDS = [
+    # Mendukung login menggunakan username maupun email (apps/accounts/backends.py)
+    "apps.accounts.backends.EmailOrUsernameModelBackend",
+]
 LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "dashboard:index"
 LOGOUT_REDIRECT_URL = "accounts:login"
+
+# Konfigurasi sesi: opsi "Ingat saya" berlaku selama SESSION_COOKIE_AGE (default 8 jam)
+SESSION_COOKIE_AGE = int(os.environ.get("SESSION_COOKIE_AGE", 60 * 60 * 8))
+SESSION_SAVE_EVERY_REQUEST = True
 
 # Internasionalisasi & Zona Waktu
 LANGUAGE_CODE = "id"

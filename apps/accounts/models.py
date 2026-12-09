@@ -54,5 +54,19 @@ class User(AbstractUser):
         full_name = self.get_full_name().strip()
         return full_name or self.username
 
+    @property
+    def is_administrator(self) -> bool:
+        """True jika pengguna berhak atas fitur Administrator B-Doc.
+
+        Gunakan properti ini (bukan ``is_staff``) untuk pengecekan hak akses di seluruh modul.
+        """
+        return bool(self.is_active and (self.is_superuser or self.role == self.Role.ADMIN))
+
+    @property
+    def initials(self) -> str:
+        """Inisial nama untuk avatar (maks. 2 huruf)."""
+        parts = self.get_display_name().split()
+        return "".join(p[0] for p in parts[:2]).upper() or self.username[:1].upper()
+
     def __str__(self) -> str:
         return self.get_display_name()

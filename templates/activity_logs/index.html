@@ -6,7 +6,11 @@
     <div>
       <h2 class="h5 fw-bold mb-1">Log Aktivitas Pengguna</h2>
       <p class="text-muted small mb-0">
-        Menampilkan hingga 50 catatan aktivitas terbaru{% if not user.is_staff %} untuk akun Anda{% endif %}.
+        {% if is_admin %}
+          Menampilkan jejak aktivitas seluruh pengguna pada sistem B-Doc.
+        {% else %}
+          Menampilkan jejak aktivitas untuk akun Anda.
+        {% endif %}
       </p>
     </div>
     <a href="{% url 'dashboard:index' %}" class="btn btn-outline-secondary btn-sm">
@@ -14,13 +18,53 @@
     </a>
   </div>
 
+  <form method="get" class="row g-2 align-items-end mb-4">
+    <div class="col-md-4">
+      <label for="logSearch" class="form-label small fw-semibold">Cari</label>
+      <input type="text" id="logSearch" name="q" value="{{ filters.q }}" class="form-control"
+             placeholder="Keterangan atau username...">
+    </div>
+    <div class="col-md-3">
+      <label for="logModule" class="form-label small fw-semibold">Modul</label>
+      <select id="logModule" name="module" class="form-select">
+        <option value="">Semua modul</option>
+        {% for key, label in module_choices %}
+          <option value="{{ key }}" {% if filters.module == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label for="logAction" class="form-label small fw-semibold">Aktivitas</label>
+      <select id="logAction" name="action" class="form-select">
+        <option value="">Semua aktivitas</option>
+        {% for key, label in action_choices %}
+          <option value="{{ key }}" {% if filters.action == key %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label for="logDate" class="form-label small fw-semibold">Tanggal</label>
+      <input type="date" id="logDate" name="date" value="{{ filters.date }}" class="form-control">
+    </div>
+    <div class="col-md-1 d-flex gap-1">
+      <button type="submit" class="btn btn-outline-secondary w-100" title="Terapkan filter">
+        <i class="bi bi-search"></i>
+      </button>
+      {% if filters.q or filters.action or filters.module or filters.date %}
+        <a href="{% url 'activity_logs:index' %}" class="btn btn-outline-light text-dark border" title="Reset">
+          <i class="bi bi-x-lg"></i>
+        </a>
+      {% endif %}
+    </div>
+  </form>
+
   <div class="table-responsive">
     <table class="table table-hover align-middle mb-0">
       <thead class="table-light">
         <tr>
           <th>Waktu</th>
           <th>Pengguna</th>
-          <th>Aksi</th>
+          <th>Aktivitas</th>
           <th>Modul</th>
           <th>Keterangan</th>
           <th>IP</th>
@@ -30,21 +74,41 @@
         {% for log in logs %}
           <tr>
             <td class="small text-nowrap">{{ log.created_at|date:"d M Y H:i:s" }}</td>
-            <td class="small fw-semibold">{{ log.user.username|default:"Sistem" }}</td>
-            <td><span class="badge bg-light text-dark border">{{ log.action }}</span></td>
-            <td class="small text-muted">{{ log.module|default:"-" }}</td>
+            <td class="small fw-semibold">{{ log.user.get_display_name|default:"Sistem" }}</td>
+            <td><span class="badge {{ log.action_badge_class }}">{{ log.action_label }}</span></td>
+            <td class="small text-muted">{{ log.module_label }}</td>
             <td class="small">{{ log.description|default:"-" }}</td>
             <td class="small text-muted">{{ log.ip_address|default:"-" }}</td>
           </tr>
         {% empty %}
           <tr>
             <td colspan="6" class="text-center text-muted py-4">
-              Belum ada catatan aktivitas yang tersimpan.
+              Belum ada catatan aktivitas yang sesuai.
             </td>
           </tr>
         {% endfor %}
       </tbody>
     </table>
   </div>
+
+  {% if page_obj.has_other_pages %}
+    <nav class="mt-3 d-flex justify-content-between align-items-center" aria-label="Navigasi log">
+      <div class="small text-muted">
+        Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }} ({{ page_obj.paginator.count }} entri)
+      </div>
+      <ul class="pagination pagination-sm mb-0">
+        {% if page_obj.has_previous %}
+          <li class="page-item">
+            <a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ filters.q|urlencode }}&module={{ filters.module|urlencode }}&action={{ filters.action|urlencode }}&date={{ filters.date|urlencode }}">Sebelumnya</a>
+          </li>
+        {% endif %}
+        {% if page_obj.has_next %}
+          <li class="page-item">
+            <a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ filters.q|urlencode }}&module={{ filters.module|urlencode }}&action={{ filters.action|urlencode }}&date={{ filters.date|urlencode }}">Berikutnya</a>
+          </li>
+        {% endif %}
+      </ul>
+    </nav>
+  {% endif %}
 </div>
 {% endblock %}

@@ -27,3 +27,21 @@ class ActivityLog(models.Model):
     def __str__(self) -> str:
         actor = self.user.username if self.user else "Sistem"
         return f"[{self.action}] {actor} ({self.module or '-'})"
+
+    @property
+    def action_label(self) -> str:
+        from .constants import ACTION_LABELS
+
+        return ACTION_LABELS.get(self.action, self.action.replace("_", " ").title())
+
+    @property
+    def module_label(self) -> str:
+        from .constants import MODULE_LABELS
+
+        return MODULE_LABELS.get(self.module, self.module or "-")
+
+    @property
+    def action_badge_class(self) -> str:
+        from .constants import action_badge_class
+
+        return action_badge_class(self.action)

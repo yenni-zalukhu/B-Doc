@@ -1,98 +1,141 @@
 {% extends "base/base.html" %}
 
 {% block content %}
-<!-- Banner Sapaan & Identitas Aplikasi -->
+<!-- Banner Sapaan -->
 <section class="bdoc-hero-banner p-4 mb-4">
   <div class="row align-items-center g-3">
     <div class="col-lg-8">
       <span class="badge bg-white text-success fw-semibold mb-2">
-        Fondasi Aplikasi Internal
+        <i class="bi bi-calendar3 me-1"></i>{{ today|date:"l, d F Y" }}
       </span>
-      <h2 class="h4 fw-bold mb-2">Selamat datang, {{ user.get_display_name }}!</h2>
+      <h2 class="h4 fw-bold mb-2" data-testid="greeting">{{ greeting }}, {{ user.get_display_name }}!</h2>
       <p class="mb-0 opacity-90">
-        <strong>B-Doc (BPJS Document Automation System)</strong> adalah sistem web internal untuk
-        mengotomatisasi pengolahan data Excel, pencocokan kolom, validasi data, dan pembuatan
-        dokumen administrasi Word maupun PDF secara terstandarisasi.
+        Selamat bekerja di <strong>B-Doc</strong>. Unggah data Excel, cocokkan kolom, lalu buat surat
+        Word/PDF secara otomatis dalam satu alur.
       </p>
     </div>
     <div class="col-lg-4 text-lg-end">
       <div class="d-inline-block bg-white bg-opacity-10 rounded-3 px-3 py-2 text-start">
         <div class="small opacity-75">Peran Aktif</div>
-        <div class="fw-semibold">{{ user.get_role_display }}</div>
+        <div class="fw-semibold">{{ user.get_role_display }}{% if user.department %} &middot; {{ user.department }}{% endif %}</div>
       </div>
     </div>
   </div>
 </section>
 
-<!-- Pemberitahuan Status Pengembangan -->
-<div class="alert alert-info border d-flex align-items-start gap-3 mb-4" role="alert">
-  <i class="bi bi-info-circle-fill fs-5 mt-1 text-primary"></i>
-  <div>
-    <div class="fw-semibold">Informasi Status Pengembangan</div>
-    <div class="small mb-0">
-      Sistem saat ini berada pada <strong>tahap fondasi teknis</strong>. Modul
-      <strong>Pengolahan Excel (Excel Processing)</strong> dan
-      <strong>Pembuatan Dokumen (Document Generation)</strong> sedang dalam tahap pengembangan.
-      Seluruh angka statistik di bawah ini masih berupa <strong>data placeholder</strong>, bukan data aktual.
-    </div>
-  </div>
-</div>
-
-<!-- Kartu Statistik Placeholder -->
+<!-- Kartu Statistik (data aktual) -->
 <div class="row g-3 mb-4">
-  {% for stat in placeholder_stats %}
+  {% for stat in stats %}
     <div class="col-sm-6 col-xl-3">
-      <div class="bdoc-card p-3 h-100">
-        <div class="d-flex justify-content-between align-items-start mb-3">
-          <div class="bdoc-stat-icon accent-{{ stat.accent }}">
-            <i class="bi {{ stat.icon }}"></i>
+      <a href="{% url stat.url_name %}" class="text-decoration-none text-reset">
+        <div class="bdoc-card p-3 h-100" data-testid="stat-{{ stat.key }}">
+          <div class="d-flex justify-content-between align-items-start mb-3">
+            <div class="bdoc-stat-icon accent-{{ stat.accent }}"><i class="bi {{ stat.icon }}"></i></div>
+            {% if not stat.available %}
+              <span class="badge bg-light text-secondary border">Segera</span>
+            {% endif %}
           </div>
-          <span class="badge bg-light text-secondary border">Placeholder</span>
+          <div class="text-muted small mb-1">{{ stat.title }}</div>
+          <div class="h3 fw-bold mb-1">{{ stat.value }}</div>
+          <div class="small text-muted">{{ stat.subtitle }}</div>
         </div>
-        <div class="text-muted small mb-1">{{ stat.title }}</div>
-        <div class="h3 fw-bold mb-1">{{ stat.value }}</div>
-        <div class="small text-muted">{{ stat.subtitle }}</div>
-      </div>
+      </a>
     </div>
   {% endfor %}
 </div>
 
-<!-- Ringkasan Modul Aplikasi -->
-<div class="bdoc-card p-4">
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-    <div>
-      <h3 class="h5 fw-bold mb-1">Arsitektur Modul B-Doc</h3>
-      <p class="text-muted small mb-0">Navigasi modul yang telah disiapkan struktur aplikasinya untuk pengembangan bertahap.</p>
+{% if is_admin %}
+<!-- Ringkasan Pengguna (Administrator) -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3">
+    <div class="bdoc-card p-3 h-100"><div class="text-muted small">Total Pengguna</div><div class="h4 fw-bold mb-0">{{ user_summary.total }}</div></div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="bdoc-card p-3 h-100"><div class="text-muted small">Akun Aktif</div><div class="h4 fw-bold mb-0 text-success">{{ user_summary.active }}</div></div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="bdoc-card p-3 h-100"><div class="text-muted small">Administrator</div><div class="h4 fw-bold mb-0">{{ user_summary.admins }}</div></div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="bdoc-card p-3 h-100"><div class="text-muted small">Login Hari Ini</div><div class="h4 fw-bold mb-0">{{ user_summary.logins_today }}</div></div>
+  </div>
+</div>
+{% endif %}
+
+<div class="row g-3 mb-4">
+  <!-- Grafik aktivitas 7 hari -->
+  <div class="col-lg-7">
+    <div class="bdoc-card p-4 h-100">
+      <h3 class="h6 fw-bold mb-1">Aktivitas 7 Hari Terakhir</h3>
+      <p class="text-muted small mb-3">{% if is_admin %}Seluruh pengguna{% else %}Aktivitas akun Anda{% endif %}</p>
+      <div class="d-flex align-items-end justify-content-between gap-2" style="height: 160px;">
+        {% for day in activity_chart %}
+          <div class="flex-fill text-center d-flex flex-column justify-content-end h-100">
+            <div class="small fw-semibold mb-1">{{ day.total }}</div>
+            <div class="rounded-top" title="{{ day.total }} aktivitas"
+                 style="height: {% if day.total %}{{ day.percent }}{% else %}2{% endif %}%; min-height: 4px; background: var(--bdoc-green, #198754); opacity: .85;"></div>
+            <div class="small text-muted mt-1">{{ day.date|date:"D" }}</div>
+          </div>
+        {% endfor %}
+      </div>
     </div>
   </div>
 
-  <div class="table-responsive">
-    <table class="table align-middle mb-0">
-      <thead class="table-light">
-        <tr>
-          <th>Modul</th>
-          <th>Deskripsi</th>
-          <th>Status</th>
-          <th class="text-end">Aksi</th>
-        </tr>
-      </thead>
-      <tbody>
-        {% for module in module_roadmap %}
-          <tr>
-            <td class="fw-semibold">{{ module.name }}</td>
-            <td class="small text-muted">{{ module.description }}</td>
-            <td>
-              <span class="badge {{ module.badge_class }}">{{ module.status }}</span>
-            </td>
-            <td class="text-end">
-              <a href="{% url module.url_name %}" class="btn btn-outline-secondary btn-sm">
-                Buka Halaman
-              </a>
-            </td>
-          </tr>
+  <!-- Aksi cepat -->
+  <div class="col-lg-5">
+    <div class="bdoc-card p-4 h-100">
+      <h3 class="h6 fw-bold mb-3">Aksi Cepat</h3>
+      <div class="row g-2">
+        {% for action in quick_actions %}
+          <div class="col-6">
+            <a href="{% url action.url_name %}" class="btn btn-outline-secondary w-100 py-3">
+              <i class="bi {{ action.icon }} d-block fs-4 mb-1"></i>
+              <span class="small">{{ action.label }}</span>
+            </a>
+          </div>
         {% endfor %}
-      </tbody>
-    </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <!-- Aktivitas terbaru -->
+  <div class="col-lg-7">
+    <div class="bdoc-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3 class="h6 fw-bold mb-0">Aktivitas Terbaru</h3>
+        <a href="{% url 'activity_logs:index' %}" class="small">Lihat semua</a>
+      </div>
+      <ul class="list-group list-group-flush">
+        {% for log in recent_activities %}
+          <li class="list-group-item px-0 d-flex justify-content-between align-items-start gap-2">
+            <div>
+              <span class="badge {{ log.action_badge_class }}">{{ log.action_label }}</span>
+              <div class="small mt-1">{{ log.description|default:"-" }}</div>
+            </div>
+            <div class="text-end small text-muted text-nowrap">
+              {% if is_admin %}<div class="fw-semibold text-dark">{{ log.user.username|default:"Sistem" }}</div>{% endif %}
+              {{ log.created_at|timesince }} lalu
+            </div>
+          </li>
+        {% empty %}
+          <li class="list-group-item px-0 text-muted small">Belum ada aktivitas.</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+
+  <!-- Alur kerja -->
+  <div class="col-lg-5">
+    <div class="bdoc-card p-4 h-100">
+      <h3 class="h6 fw-bold mb-3">Alur Kerja B-Doc</h3>
+      <ol class="list-group list-group-numbered list-group-flush small">
+        {% for step in workflow_steps %}
+          <li class="list-group-item px-0">{{ step }}</li>
+        {% endfor %}
+      </ol>
+    </div>
   </div>
 </div>
 {% endblock %}
