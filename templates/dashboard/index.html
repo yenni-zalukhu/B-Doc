@@ -1,0 +1,98 @@
+{% extends "base/base.html" %}
+
+{% block content %}
+<!-- Banner Sapaan & Identitas Aplikasi -->
+<section class="bdoc-hero-banner p-4 mb-4">
+  <div class="row align-items-center g-3">
+    <div class="col-lg-8">
+      <span class="badge bg-white text-success fw-semibold mb-2">
+        Fondasi Aplikasi Internal
+      </span>
+      <h2 class="h4 fw-bold mb-2">Selamat datang, {{ user.get_display_name }}!</h2>
+      <p class="mb-0 opacity-90">
+        <strong>B-Doc (BPJS Document Automation System)</strong> adalah sistem web internal untuk
+        mengotomatisasi pengolahan data Excel, pencocokan kolom, validasi data, dan pembuatan
+        dokumen administrasi Word maupun PDF secara terstandarisasi.
+      </p>
+    </div>
+    <div class="col-lg-4 text-lg-end">
+      <div class="d-inline-block bg-white bg-opacity-10 rounded-3 px-3 py-2 text-start">
+        <div class="small opacity-75">Peran Aktif</div>
+        <div class="fw-semibold">{{ user.get_role_display }}</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Pemberitahuan Status Pengembangan -->
+<div class="alert alert-info border d-flex align-items-start gap-3 mb-4" role="alert">
+  <i class="bi bi-info-circle-fill fs-5 mt-1 text-primary"></i>
+  <div>
+    <div class="fw-semibold">Informasi Status Pengembangan</div>
+    <div class="small mb-0">
+      Sistem saat ini berada pada <strong>tahap fondasi teknis</strong>. Modul
+      <strong>Pengolahan Excel (Excel Processing)</strong> dan
+      <strong>Pembuatan Dokumen (Document Generation)</strong> sedang dalam tahap pengembangan.
+      Seluruh angka statistik di bawah ini masih berupa <strong>data placeholder</strong>, bukan data aktual.
+    </div>
+  </div>
+</div>
+
+<!-- Kartu Statistik Placeholder -->
+<div class="row g-3 mb-4">
+  {% for stat in placeholder_stats %}
+    <div class="col-sm-6 col-xl-3">
+      <div class="bdoc-card p-3 h-100">
+        <div class="d-flex justify-content-between align-items-start mb-3">
+          <div class="bdoc-stat-icon accent-{{ stat.accent }}">
+            <i class="bi {{ stat.icon }}"></i>
+          </div>
+          <span class="badge bg-light text-secondary border">Placeholder</span>
+        </div>
+        <div class="text-muted small mb-1">{{ stat.title }}</div>
+        <div class="h3 fw-bold mb-1">{{ stat.value }}</div>
+        <div class="small text-muted">{{ stat.subtitle }}</div>
+      </div>
+    </div>
+  {% endfor %}
+</div>
+
+<!-- Ringkasan Modul Aplikasi -->
+<div class="bdoc-card p-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h3 class="h5 fw-bold mb-1">Arsitektur Modul B-Doc</h3>
+      <p class="text-muted small mb-0">Navigasi modul yang telah disiapkan struktur aplikasinya untuk pengembangan bertahap.</p>
+    </div>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Modul</th>
+          <th>Deskripsi</th>
+          <th>Status</th>
+          <th class="text-end">Aksi</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for module in module_roadmap %}
+          <tr>
+            <td class="fw-semibold">{{ module.name }}</td>
+            <td class="small text-muted">{{ module.description }}</td>
+            <td>
+              <span class="badge {{ module.badge_class }}">{{ module.status }}</span>
+            </td>
+            <td class="text-end">
+              <a href="{% url module.url_name %}" class="btn btn-outline-secondary btn-sm">
+                Buka Halaman
+              </a>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

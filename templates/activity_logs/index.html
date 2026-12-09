@@ -1,0 +1,50 @@
+{% extends "base/base.html" %}
+
+{% block content %}
+<div class="bdoc-card p-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+      <h2 class="h5 fw-bold mb-1">Log Aktivitas Pengguna</h2>
+      <p class="text-muted small mb-0">
+        Menampilkan hingga 50 catatan aktivitas terbaru{% if not user.is_staff %} untuk akun Anda{% endif %}.
+      </p>
+    </div>
+    <a href="{% url 'dashboard:index' %}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-arrow-left me-1"></i>Kembali ke Dashboard
+    </a>
+  </div>
+
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>Waktu</th>
+          <th>Pengguna</th>
+          <th>Aksi</th>
+          <th>Modul</th>
+          <th>Keterangan</th>
+          <th>IP</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for log in logs %}
+          <tr>
+            <td class="small text-nowrap">{{ log.created_at|date:"d M Y H:i:s" }}</td>
+            <td class="small fw-semibold">{{ log.user.username|default:"Sistem" }}</td>
+            <td><span class="badge bg-light text-dark border">{{ log.action }}</span></td>
+            <td class="small text-muted">{{ log.module|default:"-" }}</td>
+            <td class="small">{{ log.description|default:"-" }}</td>
+            <td class="small text-muted">{{ log.ip_address|default:"-" }}</td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="6" class="text-center text-muted py-4">
+              Belum ada catatan aktivitas yang tersimpan.
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

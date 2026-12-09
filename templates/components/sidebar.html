@@ -1,0 +1,76 @@
+{% load static %}
+<aside id="bdocSidebar" class="bdoc-sidebar" aria-label="Navigasi Utama">
+  <a href="{% url 'dashboard:index' %}" class="bdoc-brand">
+    <img src="{% static 'images/bdoc-mark.svg' %}" alt="Logo B-Doc" width="38" height="38">
+    <div>
+      <div class="bdoc-brand-title">B-Doc</div>
+      <div class="bdoc-brand-subtitle">BPJS Document Automation</div>
+    </div>
+  </a>
+
+  <nav class="flex-grow-1 py-2">
+    <div class="bdoc-nav-section">Menu Utama</div>
+    <a
+      href="{% url 'dashboard:index' %}"
+      class="bdoc-nav-link {% if request.resolver_match.app_name == 'dashboard' %}active{% endif %}"
+    >
+      <span><i class="bi bi-grid-1x2 me-2"></i>Dashboard</span>
+    </a>
+
+    <div class="bdoc-nav-section">Modul Otomatisasi</div>
+    <a
+      href="{% url 'excel_processing:index' %}"
+      class="bdoc-nav-link {% if request.resolver_match.app_name == 'excel_processing' %}active{% endif %}"
+    >
+      <span><i class="bi bi-file-earmark-spreadsheet me-2"></i>Pengolahan Excel</span>
+      <span class="badge bg-light text-secondary border">Tahap 2</span>
+    </a>
+    <a
+      href="{% url 'document_templates:index' %}"
+      class="bdoc-nav-link {% if request.resolver_match.app_name == 'document_templates' %}active{% endif %}"
+    >
+      <span><i class="bi bi-file-earmark-richtext me-2"></i>Template Surat</span>
+      <span class="badge bg-light text-secondary border">Tahap 2</span>
+    </a>
+    <a
+      href="{% url 'document_generation:index' %}"
+      class="bdoc-nav-link {% if request.resolver_match.app_name == 'document_generation' %}active{% endif %}"
+    >
+      <span><i class="bi bi-files me-2"></i>Generate Dokumen</span>
+      <span class="badge bg-light text-secondary border">Tahap 2</span>
+    </a>
+    <a
+      href="{% url 'document_archive:index' %}"
+      class="bdoc-nav-link {% if request.resolver_match.app_name == 'document_archive' %}active{% endif %}"
+    >
+      <span><i class="bi bi-archive me-2"></i>Arsip Dokumen</span>
+      <span class="badge bg-light text-secondary border">Tahap 2</span>
+    </a>
+
+    <div class="bdoc-nav-section">Administrasi</div>
+    <a
+      href="{% url 'activity_logs:index' %}"
+      class="bdoc-nav-link {% if request.resolver_match.app_name == 'activity_logs' %}active{% endif %}"
+    >
+      <span><i class="bi bi-clock-history me-2"></i>Log Aktivitas</span>
+    </a>
+    <a
+      href="{% url 'accounts:profile' %}"
+      class="bdoc-nav-link {% if request.resolver_match.app_name == 'accounts' %}active{% endif %}"
+    >
+      <span><i class="bi bi-person-badge me-2"></i>Profil Saya</span>
+    </a>
+    {% if user.is_staff %}
+    <a href="{% url 'admin:index' %}" class="bdoc-nav-link">
+      <span><i class="bi bi-shield-lock me-2"></i>Admin Panel</span>
+    </a>
+    {% endif %}
+  </nav>
+
+  <div class="p-3 border-top">
+    <div class="small text-muted">
+      <div class="fw-semibold text-dark">Fase Fondasi Teknis</div>
+      <div>Lingkungan siap dikembangkan</div>
+    </div>
+  </div>
+</aside>

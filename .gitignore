@@ -1,0 +1,43 @@
+# Python & Virtual Environment
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# Environment Variables
+.env
+.env.local
+.env.*.local
+
+# Django
+*.log
+local_settings.py
+staticfiles/
+
+# Local Database Files (jika digunakan sementara untuk testing)
+*.sqlite3
+*.sqlite3-journal
+*.db
+
+# Media Files (upload lokal)
+media/*
+!media/.gitkeep
+
+# Testing & Coverage
+.coverage
+htmlcov/
+.pytest_cache/
+.tox/
+
+# IDE & OS
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db

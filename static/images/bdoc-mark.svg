@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40" role="img" aria-label="B-Doc Logo">
+  <defs>
+    <linearGradient id="bdocGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#008B45" />
+      <stop offset="100%" stop-color="#005B9F" />
+    </linearGradient>
+  </defs>
+  <rect width="40" height="40" rx="10" fill="url(#bdocGrad)" />
+  <path d="M12 10h11l5 5v15a2 2 0 0 1-2 2H12a2 2 0 0 1-2-2V12a2 2 0 0 1 2-2z" fill="#ffffff" opacity="0.95" />
+  <path d="M23 10v5h5" fill="#d9efe3" />
+  <rect x="14" y="19" width="10" height="2.2" rx="1.1" fill="#008B45" />
+  <rect x="14" y="23.5" width="7" height="2.2" rx="1.1" fill="#005B9F" />
+</svg>

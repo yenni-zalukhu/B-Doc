@@ -1,0 +1,38 @@
+{% extends "base/base.html" %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="bdoc-card p-4">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <h2 class="h5 fw-bold mb-1">Profil Akun Pegawai</h2>
+          <p class="text-muted small mb-0">Informasi akun yang terdaftar pada sistem internal B-Doc.</p>
+        </div>
+        <span class="badge bg-success-subtle text-success border border-success-subtle">
+          {{ user.get_role_display }}
+        </span>
+      </div>
+
+      <hr>
+
+      <dl class="row mb-0">
+        <dt class="col-sm-4 text-muted small">Nama Tampilan</dt>
+        <dd class="col-sm-8 fw-semibold">{{ user.get_display_name }}</dd>
+
+        <dt class="col-sm-4 text-muted small">Username</dt>
+        <dd class="col-sm-8"><code>{{ user.username }}</code></dd>
+
+        <dt class="col-sm-4 text-muted small">NPP / ID Pegawai</dt>
+        <dd class="col-sm-8">{{ user.employee_id|default:"Belum diisi" }}</dd>
+
+        <dt class="col-sm-4 text-muted small">Unit Kerja / Bidang</dt>
+        <dd class="col-sm-8">{{ user.department|default:"Belum diisi" }}</dd>
+
+        <dt class="col-sm-4 text-muted small">Email</dt>
+        <dd class="col-sm-8">{{ user.email|default:"Belum diisi" }}</dd>
+      </dl>
+    </div>
+  </div>
+</div>
+{% endblock %}

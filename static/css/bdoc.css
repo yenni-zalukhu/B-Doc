@@ -1,0 +1,205 @@
+:root {
+  --bdoc-green: #008b45;
+  --bdoc-green-dark: #006b35;
+  --bdoc-green-soft: #e8f5ee;
+  --bdoc-blue: #005b9f;
+  --bdoc-blue-soft: #eaf2fa;
+  --bdoc-bg: #f4f6f9;
+  --bdoc-surface: #ffffff;
+  --bdoc-border: #e3e8ef;
+  --bdoc-text: #1f2937;
+  --bdoc-muted: #6b7280;
+  --bdoc-sidebar-width: 264px;
+}
+
+body {
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  background-color: var(--bdoc-bg);
+  color: var(--bdoc-text);
+  min-height: 100vh;
+}
+
+/* Layout utama */
+.bdoc-wrapper {
+  display: flex;
+  min-height: 100vh;
+}
+
+.bdoc-sidebar {
+  width: var(--bdoc-sidebar-width);
+  background-color: var(--bdoc-surface);
+  border-right: 1px solid var(--bdoc-border);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  transition: margin-left 0.2s ease;
+}
+
+.bdoc-sidebar.is-collapsed {
+  margin-left: calc(var(--bdoc-sidebar-width) * -1);
+}
+
+.bdoc-brand {
+  padding: 1.125rem 1.25rem;
+  border-bottom: 1px solid var(--bdoc-border);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  text-decoration: none;
+  color: var(--bdoc-text);
+}
+
+.bdoc-brand-title {
+  font-weight: 700;
+  font-size: 1.125rem;
+  line-height: 1.1;
+  color: var(--bdoc-green-dark);
+}
+
+.bdoc-brand-subtitle {
+  font-size: 0.72rem;
+  color: var(--bdoc-muted);
+}
+
+.bdoc-nav-section {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--bdoc-muted);
+  padding: 1rem 1.25rem 0.4rem;
+}
+
+.bdoc-nav-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.58rem 1rem;
+  margin: 0.15rem 0.75rem;
+  border-radius: 0.5rem;
+  color: #374151;
+  text-decoration: none;
+  font-size: 0.9rem;
+  font-weight: 500;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.bdoc-nav-link:hover {
+  background-color: var(--bdoc-green-soft);
+  color: var(--bdoc-green-dark);
+}
+
+.bdoc-nav-link.active {
+  background-color: var(--bdoc-green);
+  color: #ffffff;
+}
+
+.bdoc-nav-link.active .badge {
+  background-color: rgba(255, 255, 255, 0.22) !important;
+  color: #ffffff !important;
+}
+
+.bdoc-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.bdoc-navbar {
+  background-color: var(--bdoc-surface);
+  border-bottom: 1px solid var(--bdoc-border);
+  padding: 0.75rem 1.5rem;
+}
+
+.bdoc-content {
+  flex: 1;
+  padding: 1.5rem;
+}
+
+.bdoc-footer {
+  background-color: var(--bdoc-surface);
+  border-top: 1px solid var(--bdoc-border);
+  padding: 0.85rem 1.5rem;
+  font-size: 0.82rem;
+  color: var(--bdoc-muted);
+}
+
+/* Kartu & Aksen Brand */
+.bdoc-card {
+  background-color: var(--bdoc-surface);
+  border: 1px solid var(--bdoc-border);
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+
+.bdoc-stat-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 0.65rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+}
+
+.bdoc-stat-icon.accent-success {
+  background-color: var(--bdoc-green-soft);
+  color: var(--bdoc-green);
+}
+
+.bdoc-stat-icon.accent-primary {
+  background-color: var(--bdoc-blue-soft);
+  color: var(--bdoc-blue);
+}
+
+.btn-bdoc-primary {
+  background-color: var(--bdoc-green);
+  border-color: var(--bdoc-green);
+  color: #ffffff;
+}
+
+.btn-bdoc-primary:hover,
+.btn-bdoc-primary:focus {
+  background-color: var(--bdoc-green-dark);
+  border-color: var(--bdoc-green-dark);
+  color: #ffffff;
+}
+
+.bdoc-hero-banner {
+  background: linear-gradient(120deg, var(--bdoc-green) 0%, var(--bdoc-blue) 100%);
+  color: #ffffff;
+  border-radius: 0.85rem;
+}
+
+/* Halaman login */
+.bdoc-auth-wrapper {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: linear-gradient(160deg, #eef7f2 0%, #eef3f9 100%);
+}
+
+.bdoc-auth-card {
+  width: 100%;
+  max-width: 420px;
+}
+
+@media (max-width: 991.98px) {
+  .bdoc-sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1040;
+    margin-left: calc(var(--bdoc-sidebar-width) * -1);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+  }
+
+  .bdoc-sidebar.is-open {
+    margin-left: 0;
+  }
+}
