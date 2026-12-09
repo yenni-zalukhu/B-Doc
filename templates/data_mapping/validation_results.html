@@ -1,0 +1,200 @@
+{% extends "base/base.html" %}
+{% load static %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-2">
+      <ol class="breadcrumb small mb-0">
+        <li class="breadcrumb-item"><a href="{% url 'dashboard:index' %}" class="text-decoration-none">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'data_mapping:source_select' %}" class="text-decoration-none">Siapkan Data</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Hasil Validasi Data</li>
+      </ol>
+    </nav>
+    <h2 class="h4 fw-bold mb-1">Hasil Validasi Data Penerima Surat</h2>
+    <p class="text-muted small mb-0">
+      Sumber data: <strong>{% if source_type == "excel" %}File Excel ({{ bundle.source_file_name }} — Sheet {{ bundle.sheet_name }}){% else %}Input Manual{% endif %}</strong>.
+      Hanya data valid yang dapat diteruskan ke proses Generate Dokumen.
+    </p>
+  </div>
+
+  <div class="d-flex flex-wrap gap-2">
+    {% if source_type == "excel" %}
+      <a href="{% url 'data_mapping:excel_preview' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-table me-1"></i>Preview Data
+      </a>
+    {% else %}
+      <a href="{% url 'data_mapping:manual_entry' %}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-pencil me-1"></i>Ubah Input Manual
+      </a>
+    {% endif %}
+  </div>
+</div>
+
+{% if preparation_error %}
+  <div class="alert alert-danger border d-flex align-items-start gap-2 mb-4" role="alert">
+    <i class="bi bi-exclamation-triangle-fill fs-5 mt-1"></i>
+    <div>
+      <strong>Tidak Dapat Menyiapkan Data:</strong> {{ preparation_error }}
+    </div>
+  </div>
+{% endif %}
+
+<!-- Summary Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-md-3 col-6">
+    <div class="bdoc-card p-3">
+      <div class="small text-muted">Total Data Diperiksa</div>
+      <div class="h4 fw-bold mb-0">{{ bundle.breakdown.total_records }}</div>
+    </div>
+  </div>
+  <div class="col-md-3 col-6">
+    <div class="bdoc-card p-3">
+      <div class="small text-muted">Data Valid</div>
+      <div class="h4 fw-bold text-success mb-0">{{ bundle.breakdown.valid_records }}</div>
+    </div>
+  </div>
+  <div class="col-md-3 col-6">
+    <div class="bdoc-card p-3">
+      <div class="small text-muted">Data Tidak Valid</div>
+      <div class="h4 fw-bold text-danger mb-0">{{ bundle.breakdown.invalid_records }}</div>
+    </div>
+  </div>
+  <div class="col-md-3 col-6">
+    <div class="bdoc-card p-3">
+      <div class="small text-muted">Data dengan Peringatan</div>
+      <div class="h4 fw-bold text-warning mb-0">{{ bundle.breakdown.warning_records }}</div>
+    </div>
+  </div>
+</div>
+
+<!-- Filter Tabs -->
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div class="btn-group btn-group-sm" role="group" aria-label="Filter hasil validasi">
+    <a href="?source={{ source_type }}&filter=all" class="btn {% if issue_filter == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+      Semua ({{ bundle.breakdown.total_records }})
+    </a>
+    <a href="?source={{ source_type }}&filter=issues" class="btn {% if issue_filter == 'issues' %}btn-warning text-dark{% else %}btn-outline-secondary{% endif %}">
+      <i class="bi bi-exclamation-circle me-1"></i>Lihat Data Bermasalah
+    </a>
+    <a href="?source={{ source_type }}&filter=invalid" class="btn {% if issue_filter == 'invalid' %}btn-danger{% else %}btn-outline-secondary{% endif %}">
+      Tidak Valid ({{ bundle.breakdown.invalid_records }})
+    </a>
+    <a href="?source={{ source_type }}&filter=valid" class="btn {% if issue_filter == 'valid' %}btn-success{% else %}btn-outline-secondary{% endif %}">
+      Valid ({{ bundle.breakdown.valid_records }})
+    </a>
+  </div>
+</div>
+
+<!-- Validation Form & Table -->
+<form method="post">
+  {% csrf_token %}
+  <input type="hidden" name="source" value="{{ source_type }}">
+
+  <div class="bdoc-card">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th style="width: 45px;">Pilih</th>
+            <th style="width: 110px;">{% if source_type == "excel" %}Baris Excel{% else %}Baris{% endif %}</th>
+            <th>Nama Perusahaan / Instansi</th>
+            <th>Alamat</th>
+            <th style="width: 150px;">Status</th>
+            <th>Detail Kesalahan / Peringatan</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in page_obj %}
+            <tr>
+              <td>
+                <input
+                  type="checkbox"
+                  name="selected_rows"
+                  value="{{ row.row_number }}"
+                  class="form-check-input"
+                  {% if not row.has_errors %}checked{% else %}disabled{% endif %}
+                >
+              </td>
+              <td><span class="badge bg-light text-dark border">#{{ row.row_number }}</span></td>
+              <td class="fw-semibold">{{ row.nama_instansi|default:"(Kosong)" }}</td>
+              <td class="text-break">{{ row.alamat|default:"(Kosong)" }}</td>
+              <td>
+                {% if row.has_errors %}
+                  <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle">Tidak Valid</span>
+                {% elif row.has_warnings %}
+                  <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Peringatan</span>
+                {% else %}
+                  <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle">Valid</span>
+                {% endif %}
+              </td>
+              <td class="small">
+                {% for err in row.errors %}
+                  <div class="text-danger"><i class="bi bi-x-circle me-1"></i>{{ err.message }}</div>
+                {% endfor %}
+                {% for warn in row.warnings %}
+                  <div class="text-warning-emphasis"><i class="bi bi-exclamation-triangle me-1"></i>{{ warn.message }}</div>
+                {% endfor %}
+                {% if not row.errors and not row.warnings %}
+                  <span class="text-muted">Siap diproses</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td colspan="6" class="text-center py-4 text-muted">
+                Tidak ada baris data pada filter ini.
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if page_obj.has_other_pages %}
+      <div class="p-3 border-top d-flex justify-content-between align-items-center">
+        <div class="small text-muted">
+          Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}
+        </div>
+        <nav>
+          <ul class="pagination pagination-sm mb-0">
+            {% if page_obj.has_previous %}
+              <li class="page-item">
+                <a class="page-link" href="?source={{ source_type }}&filter={{ issue_filter }}&page={{ page_obj.previous_page_number }}">Sebelumnya</a>
+              </li>
+            {% endif %}
+            {% if page_obj.has_next %}
+              <li class="page-item">
+                <a class="page-link" href="?source={{ source_type }}&filter={{ issue_filter }}&page={{ page_obj.next_page_number }}">Berikutnya</a>
+              </li>
+            {% endif %}
+          </ul>
+        </nav>
+      </div>
+    {% endif %}
+
+    <div class="p-3 border-top bg-light d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div>
+        {% if bundle.breakdown.warning_records > 0 %}
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="allowDuplicatesCheck" name="allow_confirmed_duplicates">
+            <label class="form-check-label small" for="allowDuplicatesCheck">
+              Saya telah memeriksa data dengan peringatan duplikat dan tetap mengonfirmasi penggunaannya.
+            </label>
+          </div>
+        {% else %}
+          <span class="small text-muted">Data tidak valid otomatis dikecualikan dari pemilihan.</span>
+        {% endif %}
+      </div>
+
+      <button
+        type="submit"
+        class="btn btn-bdoc-primary fw-semibold"
+        {% if bundle.breakdown.valid_records == 0 %}disabled{% endif %}
+      >
+        <i class="bi bi-check2-all me-1"></i>Siapkan Data untuk Generate Dokumen
+      </button>
+    </div>
+  </div>
+</form>
+{% endblock %}

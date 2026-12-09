@@ -26,11 +26,22 @@
       <span class="badge bg-light text-secondary border">Tahap 2</span>
     </a>
     <a
+      href="{% url 'data_mapping:source_select' %}"
+      class="bdoc-nav-link {% if request.resolver_match.url_name == 'source_select' %}active{% endif %}"
+    >
+      <span><i class="bi bi-database-add me-2"></i>Siapkan Data</span>
+    </a>
+    <a
       href="{% url 'data_mapping:index' %}"
-      class="bdoc-nav-link {% if request.resolver_match.app_name == 'data_mapping' %}active{% endif %}"
+      class="bdoc-nav-link {% if request.resolver_match.app_name == 'data_mapping' and request.resolver_match.url_name != 'source_select' and request.resolver_match.url_name != 'manual_entry' %}active{% endif %}"
     >
       <span><i class="bi bi-diagram-3 me-2"></i>Pemetaan Data</span>
-      <span class="badge bg-light text-secondary border">Tahap 2</span>
+    </a>
+    <a
+      href="{% url 'data_mapping:manual_entry' %}"
+      class="bdoc-nav-link {% if request.resolver_match.url_name == 'manual_entry' %}active{% endif %}"
+    >
+      <span><i class="bi bi-pencil-square me-2"></i>Input Manual</span>
     </a>
     <a
       href="{% url 'document_templates:index' %}"

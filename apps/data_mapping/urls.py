@@ -6,4 +6,9 @@ app_name = "data_mapping"
 
 urlpatterns = [
     path("", views.index, name="index"),
+    path("sumber-data/", views.source_select, name="source_select"),
+    path("input-manual/", views.manual_entry, name="manual_entry"),
+    path("preview/", views.excel_preview, name="excel_preview"),
+    path("validasi/", views.validation_results, name="validation_results"),
+    path("siap-generate/", views.prepared_summary, name="prepared_summary"),
 ]

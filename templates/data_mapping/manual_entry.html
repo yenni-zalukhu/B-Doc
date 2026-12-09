@@ -1,0 +1,139 @@
+{% extends "base/base.html" %}
+{% load static %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-2">
+      <ol class="breadcrumb small mb-0">
+        <li class="breadcrumb-item"><a href="{% url 'dashboard:index' %}" class="text-decoration-none">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'data_mapping:source_select' %}" class="text-decoration-none">Siapkan Data</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Input Data Manual</li>
+      </ol>
+    </nav>
+    <h2 class="h4 fw-bold mb-1">Input Data Perusahaan / Instansi</h2>
+    <p class="text-muted small mb-0">
+      Masukkan satu atau beberapa data perusahaan/instansi penerima surat secara langsung tanpa mengunggah file Excel.
+    </p>
+  </div>
+  <div>
+    <a href="{% url 'data_mapping:source_select' %}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-arrow-left me-1"></i>Kembali ke Pilih Sumber Data
+    </a>
+  </div>
+</div>
+
+{% if form_error %}
+  <div class="alert alert-danger border d-flex align-items-start gap-2 mb-4" role="alert">
+    <i class="bi bi-exclamation-triangle-fill fs-5 mt-1"></i>
+    <div>
+      <strong>Validasi Formulir Gagal:</strong> {{ form_error }}
+    </div>
+  </div>
+{% endif %}
+
+<div id="clientValidationAlert" class="alert alert-danger border d-none mb-4" role="alert">
+  <i class="bi bi-exclamation-triangle-fill me-2"></i>
+  <span id="clientValidationMessage">Semua field wajib harus diisi.</span>
+</div>
+
+<form method="post" id="manualEntryForm" novalidate>
+  {% csrf_token %}
+  <div class="bdoc-card p-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <div>
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-building me-2 text-primary"></i>Daftar Perusahaan / Instansi</h3>
+        <div class="small text-muted">Setiap baris wajib memiliki Nama Perusahaan/Instansi dan Alamat lengkap.</div>
+      </div>
+      <button type="button" id="addManualRowBtn" class="btn btn-outline-primary btn-sm fw-semibold">
+        <i class="bi bi-plus-lg me-1"></i>Tambah Data
+      </button>
+    </div>
+
+    <div id="manualRowsContainer" class="d-flex flex-column gap-3">
+      {% for entry in entries %}
+        <div class="manual-entry-row border rounded-3 p-3 bg-light" data-row-index="{{ forloop.counter }}">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="badge bg-secondary row-number-badge">Data #{{ forloop.counter }}</span>
+            <button type="button" class="btn btn-outline-danger btn-sm btn-remove-manual-row" title="Hapus baris">
+              <i class="bi bi-trash me-1"></i>Hapus
+            </button>
+          </div>
+          <div class="row g-3">
+            <div class="col-md-5">
+              <label class="form-label small fw-semibold">Nama Perusahaan / Instansi <span class="text-danger">*</span></label>
+              <input
+                type="text"
+                name="nama_instansi"
+                class="form-control manual-name-input"
+                placeholder="Masukkan nama perusahaan atau instansi"
+                value="{{ entry.nama_instansi }}"
+                required
+              >
+            </div>
+            <div class="col-md-7">
+              <label class="form-label small fw-semibold">Alamat <span class="text-danger">*</span></label>
+              <input
+                type="text"
+                name="alamat"
+                class="form-control manual-address-input"
+                placeholder="Masukkan alamat lengkap perusahaan atau instansi"
+                value="{{ entry.alamat }}"
+                required
+              >
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4 pt-3 border-top">
+      <div class="d-flex gap-2">
+        <button type="submit" name="action" value="reset" class="btn btn-outline-secondary" formnovalidate>
+          <i class="bi bi-arrow-counterclockwise me-1"></i>Reset
+        </button>
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+        <button type="submit" name="action" value="save" class="btn btn-outline-success fw-semibold">
+          <i class="bi bi-save me-1"></i>Simpan Data
+        </button>
+        <button type="submit" name="action" value="save_and_validate" class="btn btn-bdoc-primary fw-semibold">
+          Simpan &amp; Lanjut ke Validasi <i class="bi bi-arrow-right ms-1"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+</form>
+
+<!-- Live Preview Table -->
+<div class="bdoc-card p-3">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="h6 fw-bold mb-0"><i class="bi bi-eye text-success me-2"></i>Preview Data Sebelum Konfirmasi</h3>
+    <span class="badge bg-light text-dark border" id="manualPreviewCount">{{ entries|length }} Baris</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm table-bordered align-middle mb-0" id="manualPreviewTable">
+      <thead class="table-light">
+        <tr>
+          <th style="width: 60px;">No.</th>
+          <th>Nama Perusahaan/Instansi</th>
+          <th>Alamat</th>
+        </tr>
+      </thead>
+      <tbody id="manualPreviewBody">
+        {% for entry in entries %}
+          <tr>
+            <td class="text-muted">{{ forloop.counter }}</td>
+            <td>{{ entry.nama_instansi|default:"(belum diisi)" }}</td>
+            <td>{{ entry.alamat|default:"(belum diisi)" }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/manual_entry.js' %}"></script>
+{% endblock %}

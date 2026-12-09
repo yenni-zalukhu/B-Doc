@@ -1,0 +1,128 @@
+{% extends "base/base.html" %}
+{% load static %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-2">
+      <ol class="breadcrumb small mb-0">
+        <li class="breadcrumb-item"><a href="{% url 'dashboard:index' %}" class="text-decoration-none">Dashboard</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Siapkan Data Penerima Surat</li>
+      </ol>
+    </nav>
+    <h2 class="h4 fw-bold mb-1">Siapkan Data Penerima Surat</h2>
+    <p class="text-muted small mb-0">
+      Pilih metode penyediaan data perusahaan atau instansi penerima surat sebelum melanjutkan ke validasi dan pembuatan dokumen.
+    </p>
+  </div>
+</div>
+
+{% if upload_error %}
+  <div class="alert alert-danger border d-flex align-items-start gap-2 mb-4" role="alert">
+    <i class="bi bi-exclamation-triangle-fill fs-5 mt-1"></i>
+    <div>
+      <strong>Gagal Mengunggah File:</strong> {{ upload_error }}
+    </div>
+  </div>
+{% endif %}
+
+<div class="row g-4">
+  <!-- Opsi 1: Upload File Excel -->
+  <div class="col-lg-6">
+    <div class="bdoc-card p-4 h-100 d-flex flex-column">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <div class="rounded-3 bg-success-subtle text-success p-3">
+          <i class="bi bi-file-earmark-spreadsheet fs-3"></i>
+        </div>
+        <div>
+          <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle mb-1">Pemrosesan Massal</span>
+          <h3 class="h5 fw-bold mb-0">Upload File Excel</h3>
+        </div>
+      </div>
+
+      <p class="text-muted small mb-4">
+        Gunakan metode ini jika ingin membuat surat untuk banyak perusahaan atau instansi sekaligus menggunakan data dari file Excel.
+      </p>
+
+      {% if active_excel %}
+        <div class="alert alert-info border small mb-3">
+          <div class="fw-semibold mb-1"><i class="bi bi-check-circle me-1"></i>File Excel Aktif di Sesi</div>
+          <div>File: <strong>{{ active_excel.file_name }}</strong> (Sheet: <strong>{{ active_excel.sheet_name }}</strong>, Baris Header: <strong>{{ active_excel.header_row }}</strong>)</div>
+          <div class="mt-2 d-flex flex-wrap gap-2">
+            <a href="{% url 'data_mapping:index' %}" class="btn btn-sm btn-primary">
+              <i class="bi bi-diagram-3 me-1"></i>Lanjutkan Pemetaan Kolom
+            </a>
+            <form method="post" class="d-inline">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="clear_excel">
+              <button type="submit" class="btn btn-sm btn-outline-secondary">
+                Ganti File
+              </button>
+            </form>
+          </div>
+        </div>
+      {% endif %}
+
+      <form method="post" enctype="multipart/form-data" class="mt-auto">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="upload_excel">
+        <div class="mb-3">
+          <label for="excelFileInput" class="form-label small fw-semibold">Pilih File Excel (.xlsx)</label>
+          <input
+            type="file"
+            class="form-control"
+            id="excelFileInput"
+            name="excel_file"
+            accept=".xlsx"
+            required
+          >
+          <div class="form-text">
+            Mendukung file <code>.xlsx</code> (maks. 10 MB) termasuk tabel dengan baris judul/metadata sebelum header.
+          </div>
+        </div>
+        <button type="submit" class="btn btn-bdoc-primary w-100 fw-semibold">
+          <i class="bi bi-upload me-2"></i>Unggah &amp; Deteksi Header Excel
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Opsi 2: Input Data Manual -->
+  <div class="col-lg-6">
+    <div class="bdoc-card p-4 h-100 d-flex flex-column">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <div class="rounded-3 bg-primary-subtle text-primary p-3">
+          <i class="bi bi-pencil-square fs-3"></i>
+        </div>
+        <div>
+          <span class="badge bg-primary-subtle text-primary-emphasis border border-primary-subtle mb-1">1–3 atau Beberapa Surat</span>
+          <h3 class="h5 fw-bold mb-0">Input Data Manual</h3>
+        </div>
+      </div>
+
+      <p class="text-muted small mb-4">
+        Gunakan metode ini jika hanya ingin membuat satu atau beberapa surat tanpa harus mengunggah file Excel.
+      </p>
+
+      {% if manual_count > 0 %}
+        <div class="alert alert-primary border small mb-3">
+          <div class="fw-semibold mb-1"><i class="bi bi-list-check me-1"></i>Data Manual Tersimpan di Sesi</div>
+          <div>Saat ini terdapat <strong>{{ manual_count }}</strong> data perusahaan/instansi yang siap ditinjau atau divalidasi.</div>
+        </div>
+      {% endif %}
+
+      <ul class="list-unstyled small text-muted mb-4">
+        <li class="mb-2"><i class="bi bi-check2 text-success me-2"></i>Tidak perlu menyiapkan atau mengunggah file Excel.</li>
+        <li class="mb-2"><i class="bi bi-check2 text-success me-2"></i>Dapat menambah 1, 2, 3, atau lebih baris data sekaligus.</li>
+        <li><i class="bi bi-check2 text-success me-2"></i>Menghasilkan format data standar yang sama dengan jalur Excel.</li>
+      </ul>
+
+      <div class="mt-auto">
+        <a href="{% url 'data_mapping:manual_entry' %}" class="btn btn-primary w-100 fw-semibold">
+          <i class="bi bi-plus-circle me-2"></i>Buka Formulir Input Manual
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
