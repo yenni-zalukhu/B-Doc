@@ -44,7 +44,8 @@ B-Doc/
 ├── apps/
 │   ├── accounts/            # Custom User Model, login/logout, profil, admin user
 │   ├── dashboard/           # Dashboard utama & navigasi modul
-│   ├── excel_processing/    # Fondasi upload, reader, header detection, mapping, validasi
+│   ├── excel_processing/    # Fondasi upload, reader, dan header detection
+│   ├── data_mapping/        # Fondasi automatic column mapping & validasi data
 │   ├── document_templates/  # Fondasi manajemen template surat
 │   ├── document_generation/ # Fondasi pembuatan Word & konversi PDF
 │   ├── document_archive/    # Fondasi arsip hasil dokumen
@@ -185,3 +186,20 @@ python manage.py test --settings=config.settings.testing
 ```
 
 Konfigurasi SQLite ini **hanya** untuk pengujian sementara di memori (`:memory:`) dan tidak digunakan sebagai database utama aplikasi.
+
+
+---
+
+## Modul Data Mapping & Data Preparation (Dual Data Input)
+
+Modul `apps/data_mapping` menyediakan alur persiapan data penerima surat melalui dua jalur yang menghasilkan format data akhir seragam (`nama_instansi`, `alamat`):
+
+1. **Siapkan Data Penerima Surat (`/mapping/sumber-data/`):** Memilih **Upload File Excel (`.xlsx`)** untuk pemrosesan massal atau **Input Data Manual** untuk 1–3 atau beberapa surat.
+2. **Smart Header Detection & Pemetaan Kolom (`/mapping/`):** Mendeteksi worksheet dan baris header secara otomatis (termasuk tabel dengan baris judul/metadata seperti header pada baris ke-10 di worksheet `GTK`), mencocokkan kolom seperti `Nama BNBA` → `nama_instansi` dan `Alamat` → `alamat` menggunakan normalisasi, kamus sinonim, dan `RapidFuzz`, serta menyediakan dropdown ubah mapping manual.
+3. **Preview Data Excel (`/mapping/preview/`):** Menampilkan data hasil mapping dengan *pagination* (25 baris/halaman), pencarian, filter status, dan nomor baris Excel asli.
+4. **Input Data Manual (`/mapping/input-manual/`):** Formulir dinamis (*Tambah Data*, *Hapus*, *Reset*, *Simpan Data*, dan *Preview*) yang tersimpan pada sesi pengguna.
+5. **Hasil Validasi & Unified Data Preparation (`/mapping/validasi/` & `/mapping/siap-generate/`):** Memeriksa field wajib kosong/spasi, mendeteksi potensi duplikat tanpa menghapus otomatis, dan menyimpan dataset terstandarisasi untuk modul `document_generation` (lihat [Kontrak Integrasi](docs/integration/data_preparation_contract.md)).
+
+### Dependensi Tambahan & Keterbatasan Pengujian
+- Library `openpyxl==3.1.5` dan `rapidfuzz==3.14.7` terdaftar di `requirements/base.txt`.
+- Pengujian otomatis menggunakan fixture `.xlsx` sintetis yang merepresentasikan struktur `Jakon_BNBA1.xlsx` (worksheet `GTK`, metadata baris 1–9, header baris ke-10 `Nama BNBA` dan `Alamat`, data mulai baris ke-11) karena file asli tidak disimpan di repositori.

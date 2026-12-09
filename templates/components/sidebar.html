@@ -20,10 +20,21 @@
     <div class="bdoc-nav-section">Modul Otomatisasi</div>
     <a
       href="{% url 'excel_processing:index' %}"
-      class="bdoc-nav-link {% if request.resolver_match.app_name == 'excel_processing' %}active{% endif %}"
+      class="bdoc-nav-link {% if request.resolver_match.app_name == 'excel_processing' or request.resolver_match.app_name == 'data_mapping' and request.resolver_match.url_name in 'index,excel_mapping,excel_preview' %}active{% endif %}"
     >
       <span><i class="bi bi-file-earmark-spreadsheet me-2"></i>Pengolahan Excel</span>
-      <span class="badge bg-light text-secondary border">Tahap 2</span>
+    </a>
+    <a
+      href="{% url 'data_mapping:manual_entry' %}"
+      class="bdoc-nav-link {% if request.resolver_match.url_name == 'manual_entry' %}active{% endif %}"
+    >
+      <span><i class="bi bi-pencil-square me-2"></i>Input Manual</span>
+    </a>
+    <a
+      href="{% url 'data_mapping:validation_results' %}"
+      class="bdoc-nav-link {% if request.resolver_match.url_name == 'validation_results' or request.resolver_match.url_name == 'prepared_summary' %}active{% endif %}"
+    >
+      <span><i class="bi bi-shield-check me-2"></i>Validasi Data</span>
     </a>
     <a
       href="{% url 'document_templates:index' %}"
@@ -69,8 +80,8 @@
 
   <div class="p-3 border-top">
     <div class="small text-muted">
-      <div class="fw-semibold text-dark">Fase Fondasi Teknis</div>
-      <div>Lingkungan siap dikembangkan</div>
+      <div class="fw-semibold text-dark">Sistem Otomasi Surat</div>
+      <div>BPJS Ketenagakerjaan</div>
     </div>
   </div>
 </aside>

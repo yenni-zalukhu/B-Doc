@@ -1,6 +1,26 @@
 {% extends "base/base.html" %}
 
 {% block content %}
+{% if prepared_data %}
+  <div class="alert alert-success border d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4" role="status">
+    <div class="d-flex align-items-start gap-2">
+      <i class="bi bi-check-circle-fill fs-5 mt-1"></i>
+      <div class="small">
+        <div class="fw-bold">Data Penerima Surat Siap Digunakan</div>
+        <div>
+          Tersedia <strong>{{ prepared_data.metadata.total_records }} perusahaan/instansi</strong>
+          dari sumber <strong>{{ prepared_data.metadata.source_type|upper }}</strong>
+          {% if prepared_data.metadata.source_file_name %}({{ prepared_data.metadata.source_file_name }}){% endif %}
+          yang siap diproses oleh modul ini.
+        </div>
+      </div>
+    </div>
+    <a href="{% url 'data_mapping:prepared_summary' %}" class="btn btn-sm btn-outline-success">
+      Lihat Data Siap Generate
+    </a>
+  </div>
+{% endif %}
+
 <div class="bdoc-card p-4">
   <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
     <div>

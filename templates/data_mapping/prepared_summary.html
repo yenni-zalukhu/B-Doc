@@ -1,0 +1,115 @@
+{% extends "base/base.html" %}
+
+{% block content %}
+{% if metadata.source_type == "manual" %}
+  {% include "components/workflow_stepper.html" with flow="manual" current_step=4 %}
+{% else %}
+  {% include "components/workflow_stepper.html" with flow="excel" current_step=6 %}
+{% endif %}
+
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+  <div>
+    <nav aria-label="breadcrumb" class="mb-2">
+      <ol class="breadcrumb small mb-0">
+        <li class="breadcrumb-item"><a href="{% url 'dashboard:index' %}" class="text-decoration-none">Dashboard</a></li>
+        <li class="breadcrumb-item"><a href="{% url 'data_mapping:validation_results' %}" class="text-decoration-none">Validasi Data</a></li>
+        <li class="breadcrumb-item active" aria-current="page">Data Siap Generate</li>
+      </ol>
+    </nav>
+    <h2 class="h4 fw-bold mb-1">Data Terstandarisasi Siap untuk Generate Dokumen</h2>
+    <p class="text-muted small mb-0">
+      Data telah divalidasi, disimpan ke database, dan distandarisasi agar siap digunakan oleh modul Template Surat dan Generate Dokumen.
+    </p>
+  </div>
+
+  <div class="d-flex flex-wrap gap-2">
+    <a href="{% url 'document_templates:index' %}" class="btn btn-outline-primary btn-sm">
+      <i class="bi bi-file-earmark-richtext me-1"></i>Pilih Template Surat
+    </a>
+    <a href="{% url 'document_generation:index' %}" class="btn btn-bdoc-primary btn-sm fw-semibold">
+      Lanjutkan ke Generate Dokumen <i class="bi bi-arrow-right ms-1"></i>
+    </a>
+  </div>
+</div>
+
+<!-- Metadata Card -->
+<div class="bdoc-card p-3 mb-4">
+  <h3 class="h6 fw-bold mb-3"><i class="bi bi-file-check text-success me-2"></i>Ringkasan Batch Persiapan Data</h3>
+  <div class="row g-3 small">
+    <div class="col-md-2 col-6">
+      <div class="text-muted">ID Batch</div>
+      <div class="fw-semibold">#{{ metadata.batch_id|default:"-" }}</div>
+    </div>
+    <div class="col-md-2 col-6">
+      <div class="text-muted">Sumber Data</div>
+      <div class="fw-semibold text-uppercase">{{ metadata.source_type }}</div>
+    </div>
+    <div class="col-md-3 col-6">
+      <div class="text-muted">File / Worksheet</div>
+      <div class="fw-semibold">{{ metadata.source_file_name|default:"Input Manual" }}{% if metadata.sheet_name %} ({{ metadata.sheet_name }}){% endif %}</div>
+    </div>
+    <div class="col-md-2 col-6">
+      <div class="text-muted">Jumlah Data Siap</div>
+      <div class="fw-semibold text-success">{{ metadata.total_records }} baris</div>
+    </div>
+    <div class="col-md-3 col-12">
+      <div class="text-muted">Status &amp; Waktu</div>
+      <div class="fw-semibold">{{ metadata.validation_status }} ({{ metadata.prepared_at }})</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="bdoc-card">
+      <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+        <h3 class="h6 fw-bold mb-0">Daftar Penerima Surat Siap Diproses</h3>
+        <span class="badge bg-success">{{ total_records }} Data Valid</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th style="width: 60px;">No.</th>
+              <th>Nama Perusahaan / Instansi</th>
+              <th>Alamat</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for rec in page_obj %}
+              <tr>
+                <td class="text-muted">{{ forloop.counter0|add:page_obj.start_index }}</td>
+                <td class="fw-semibold">{{ rec.nama_instansi }}</td>
+                <td class="text-break">{{ rec.alamat }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if page_obj.has_other_pages %}
+        <div class="p-3 border-top d-flex justify-content-between align-items-center">
+          <span class="small text-muted">Halaman {{ page_obj.number }} dari {{ page_obj.paginator.num_pages }}</span>
+          <div class="btn-group btn-group-sm">
+            {% if page_obj.has_previous %}
+              <a class="btn btn-outline-secondary" href="?page={{ page_obj.previous_page_number }}">Sebelumnya</a>
+            {% endif %}
+            {% if page_obj.has_next %}
+              <a class="btn btn-outline-secondary" href="?page={{ page_obj.next_page_number }}">Berikutnya</a>
+            {% endif %}
+          </div>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="bdoc-card p-3">
+      <h3 class="h6 fw-bold mb-2"><i class="bi bi-braces text-primary me-2"></i>Kontrak JSON Terstandarisasi</h3>
+      <p class="small text-muted mb-2">
+        Struktur identik untuk jalur Excel maupun Input Manual:
+      </p>
+      <pre class="bg-light border rounded p-2 small mb-0" style="max-height: 360px; overflow: auto;"><code>{{ records_sample_json }}</code></pre>
+    </div>
+  </div>
+</div>
+{% endblock %}

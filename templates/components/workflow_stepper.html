@@ -1,0 +1,52 @@
+{% comment %}
+Reusable workflow stepper.
+Usage:
+{% include "components/workflow_stepper.html" with flow="excel" current_step=3 %}
+or
+{% include "components/workflow_stepper.html" with flow="manual" current_step=1 %}
+{% endcomment %}
+<nav aria-label="Tahapan Proses" class="bdoc-stepper">
+  {% if flow == "manual" %}
+    <div class="bdoc-step {% if current_step > 1 %}is-done{% elif current_step == 1 %}is-active{% endif %}">
+      <span class="bdoc-step-num">{% if current_step > 1 %}<i class="bi bi-check"></i>{% else %}1{% endif %}</span>
+      <span>Isi Data Perusahaan</span>
+    </div>
+    <div class="bdoc-step {% if current_step > 2 %}is-done{% elif current_step == 2 %}is-active{% endif %}">
+      <span class="bdoc-step-num">{% if current_step > 2 %}<i class="bi bi-check"></i>{% else %}2{% endif %}</span>
+      <span>Review Data</span>
+    </div>
+    <div class="bdoc-step {% if current_step > 3 %}is-done{% elif current_step == 3 %}is-active{% endif %}">
+      <span class="bdoc-step-num">{% if current_step > 3 %}<i class="bi bi-check"></i>{% else %}3{% endif %}</span>
+      <span>Validasi Data</span>
+    </div>
+    <div class="bdoc-step {% if current_step == 4 %}is-active{% endif %}">
+      <span class="bdoc-step-num">4</span>
+      <span>Simpan &amp; Lanjutkan</span>
+    </div>
+  {% else %}
+    <div class="bdoc-step {% if current_step > 1 %}is-done{% elif current_step == 1 %}is-active{% endif %}">
+      <span class="bdoc-step-num">{% if current_step > 1 %}<i class="bi bi-check"></i>{% else %}1{% endif %}</span>
+      <span>Upload File</span>
+    </div>
+    <div class="bdoc-step {% if current_step > 2 %}is-done{% elif current_step == 2 %}is-active{% endif %}">
+      <span class="bdoc-step-num">{% if current_step > 2 %}<i class="bi bi-check"></i>{% else %}2{% endif %}</span>
+      <span>Pilih Sheet &amp; Header</span>
+    </div>
+    <div class="bdoc-step {% if current_step > 3 %}is-done{% elif current_step == 3 %}is-active{% endif %}">
+      <span class="bdoc-step-num">{% if current_step > 3 %}<i class="bi bi-check"></i>{% else %}3{% endif %}</span>
+      <span>Pemetaan Kolom</span>
+    </div>
+    <div class="bdoc-step {% if current_step > 4 %}is-done{% elif current_step == 4 %}is-active{% endif %}">
+      <span class="bdoc-step-num">{% if current_step > 4 %}<i class="bi bi-check"></i>{% else %}4{% endif %}</span>
+      <span>Review Data</span>
+    </div>
+    <div class="bdoc-step {% if current_step > 5 %}is-done{% elif current_step == 5 %}is-active{% endif %}">
+      <span class="bdoc-step-num">{% if current_step > 5 %}<i class="bi bi-check"></i>{% else %}5{% endif %}</span>
+      <span>Validasi</span>
+    </div>
+    <div class="bdoc-step {% if current_step == 6 %}is-active{% endif %}">
+      <span class="bdoc-step-num">6</span>
+      <span>Simpan &amp; Lanjutkan</span>
+    </div>
+  {% endif %}
+</nav>

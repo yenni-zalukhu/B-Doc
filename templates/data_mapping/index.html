@@ -1,0 +1,320 @@
+{% extends "base/base.html" %}
+{% load static %}
+
+{% block content %}
+{% if not has_upload %}
+  {% include "components/workflow_stepper.html" with flow="excel" current_step=3 %}
+  <div class="bdoc-card p-5 text-center">
+    <div class="mb-3 text-muted">
+      <i class="bi bi-diagram-3 fs-1"></i>
+    </div>
+    <h2 class="h5 fw-bold mb-2">Belum Ada Hasil Pemetaan</h2>
+    <p class="text-muted small mx-auto mb-4" style="max-width: 540px;">
+      Hasil pemetaan akan ditampilkan setelah file Excel berhasil diunggah dan diproses pada modul Pengolahan Excel.
+    </p>
+    <a href="{% url 'excel_processing:index' %}" class="btn btn-bdoc-primary fw-semibold">
+      <i class="bi bi-cloud-arrow-up me-2"></i>Buka Pengolahan Excel
+    </a>
+
+    {% if ready_uploads %}
+      <hr class="my-4">
+      <div class="text-start mx-auto" style="max-width: 640px;">
+        <h3 class="h6 fw-bold mb-3">Atau Pilih File Excel yang Sudah Berhasil Dibaca</h3>
+        <div class="list-group">
+          {% for item in ready_uploads %}
+            <a
+              href="{% url 'data_mapping:excel_mapping' item.pk %}"
+              class="list-group-item list-group-item-action d-flex justify-content-between align-items-center"
+            >
+              <div>
+                <div class="fw-semibold">{{ item.original_filename }}</div>
+                <div class="small text-muted">
+                  {{ item.sheet_count }} sheet &bull; Diunggah {{ item.created_at|date:"d M Y, H:i" }}
+                </div>
+              </div>
+              <span class="btn btn-sm btn-outline-success">Petakan Kolom</span>
+            </a>
+          {% endfor %}
+        </div>
+      </div>
+    {% endif %}
+  </div>
+{% else %}
+  {% include "components/workflow_stepper.html" with flow="excel" current_step=3 %}
+
+  <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+    <div>
+      <nav aria-label="breadcrumb" class="mb-2">
+        <ol class="breadcrumb small mb-0">
+          <li class="breadcrumb-item"><a href="{% url 'dashboard:index' %}" class="text-decoration-none">Dashboard</a></li>
+          <li class="breadcrumb-item"><a href="{% url 'excel_processing:index' %}" class="text-decoration-none">Pengolahan Excel</a></li>
+          <li class="breadcrumb-item"><a href="{% url 'excel_processing:detail' upload.pk %}?sheet={{ active_sheet.pk }}" class="text-decoration-none">{{ upload.original_filename }}</a></li>
+          <li class="breadcrumb-item active" aria-current="page">Pemetaan Kolom</li>
+        </ol>
+      </nav>
+      <h2 class="h4 fw-bold mb-1">Pemetaan Kolom Excel</h2>
+      <p class="text-muted small mb-0">
+        Tinjau hasil pencocokan kolom otomatis untuk sheet <strong>{{ active_sheet.sheet_name }}</strong> (header baris ke-{{ active_sheet.header_row }}). Sesuaikan melalui dropdown jika diperlukan.
+      </p>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      <a href="{% url 'excel_processing:detail' upload.pk %}?sheet={{ active_sheet.pk }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Kembali ke Detail Excel
+      </a>
+      {% if sheets|length > 1 %}
+        <div class="dropdown">
+          <button class="btn btn-outline-primary btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown">
+            <i class="bi bi-table me-1"></i>Sheet: {{ active_sheet.sheet_name }}
+          </button>
+          <ul class="dropdown-menu dropdown-menu-end">
+            {% for s in sheets %}
+              <li>
+                <a class="dropdown-item {% if s.pk == active_sheet.pk %}active{% endif %}" href="?sheet={{ s.pk }}">
+                  {{ s.sheet_name }} ({{ s.data_row_count }} baris)
+                </a>
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if validation_error %}
+    <div class="alert alert-danger border d-flex align-items-start gap-2 mb-4" role="alert">
+      <i class="bi bi-exclamation-triangle-fill fs-5 mt-1"></i>
+      <div><strong>Validasi Gagal:</strong> {{ validation_error }}</div>
+    </div>
+  {% endif %}
+
+  <!-- Informasi File & Ringkasan Dinamis -->
+  <div class="row g-3 mb-4">
+    <div class="col-lg-5">
+      <div class="bdoc-card p-3 h-100">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h3 class="h6 fw-bold mb-0"><i class="bi bi-info-circle text-primary me-2"></i>Konteks File Excel</h3>
+          <span id="overallMappingStatusBadge" class="badge {% if can_proceed_to_validation %}bg-success{% elif is_saved %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+            {% if can_proceed_to_validation %}
+              Terkonfirmasi
+            {% elif saved_config %}
+              Perlu Dilengkapi
+            {% else %}
+              Belum Disimpan
+            {% endif %}
+          </span>
+        </div>
+        <div class="small text-muted">
+          <div>File: <strong class="text-dark">{{ upload.original_filename }}</strong></div>
+          <div>Worksheet: <strong class="text-dark">{{ active_sheet.sheet_name }}</strong> (Header baris ke-{{ active_sheet.header_row }})</div>
+          <div>Total Baris Data: <strong class="text-dark">{{ active_sheet.data_row_count }} baris</strong></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-7">
+      <div class="bdoc-card p-3 h-100">
+        <h3 class="h6 fw-bold mb-2"><i class="bi bi-bar-chart text-success me-2"></i>Ringkasan Pemetaan Kolom</h3>
+        <div class="row text-center g-2">
+          <div class="col-3">
+            <div class="p-2 rounded bg-light">
+              <div class="h5 fw-bold mb-0">{{ total_columns }}</div>
+              <div class="text-muted" style="font-size: 0.72rem;">Kolom Terdeteksi</div>
+            </div>
+          </div>
+          <div class="col-3">
+            <div class="p-2 rounded bg-light">
+              <div id="mappedCountValue" class="h5 fw-bold mb-0 text-success">{{ mapped_count }}</div>
+              <div class="text-muted" style="font-size: 0.72rem;">Berhasil Dipetakan</div>
+            </div>
+          </div>
+          <div class="col-3">
+            <div class="p-2 rounded bg-light">
+              <div id="reviewCountValue" class="h5 fw-bold mb-0 text-warning">{{ review_count }}</div>
+              <div class="text-muted" style="font-size: 0.72rem;">Perlu Review</div>
+            </div>
+          </div>
+          <div class="col-3">
+            <div class="p-2 rounded bg-light">
+              <div id="unmappedRequiredCountValue" class="h5 fw-bold mb-0 {% if unmapped_required_fields %}text-danger{% else %}text-success{% endif %}">
+                {{ unmapped_required_fields|length }}
+              </div>
+              <div class="text-muted" style="font-size: 0.72rem;">Wajib Belum Terpenuhi</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Indikator Field Wajib Belum Dipetakan -->
+  <div class="bdoc-card p-3 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+      <h3 class="h6 fw-bold mb-0">
+        <i class="bi bi-exclamation-diamond text-warning me-2"></i>Field Wajib Sistem
+      </h3>
+      <span class="small text-muted">Field wajib harus dipetakan agar data dapat divalidasi</span>
+    </div>
+    <div id="unmappedRequiredList" class="d-flex flex-wrap gap-2">
+      {% if unmapped_required_fields %}
+        {% for req_field in unmapped_required_fields %}
+          <span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle px-3 py-2">
+            <i class="bi bi-x-circle me-1"></i>{{ req_field.label }} (Missing Required Field)
+          </span>
+        {% endfor %}
+      {% else %}
+        <span class="badge bg-success-subtle text-success-emphasis border border-success-subtle px-3 py-2">
+          <i class="bi bi-check-circle me-1"></i>Seluruh field wajib telah dipetakan.
+        </span>
+      {% endif %}
+    </div>
+  </div>
+
+  <div id="duplicateWarningAlert" class="alert alert-danger border d-none mb-4" role="alert">
+    <i class="bi bi-exclamation-octagon-fill me-2"></i>
+    <span id="duplicateWarningText"></span>
+  </div>
+
+  <!-- Tabel Pemetaan -->
+  <form method="post" id="columnMappingForm">
+    {% csrf_token %}
+    <div class="bdoc-card mb-4">
+      <div class="p-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+          <h3 class="h6 fw-bold mb-0">Daftar Kolom Excel &amp; Rekomendasi Field Sistem</h3>
+          <div class="small text-muted">Kemiripan nama kolom bersifat rekomendasi; pastikan makna bisnis kolom sudah sesuai.</div>
+        </div>
+      </div>
+
+      {% if rows %}
+        <div class="table-responsive">
+          <table class="table table-hover align-middle mb-0" id="mappingTable">
+            <thead class="table-light">
+              <tr>
+                <th>Kolom Excel</th>
+                <th style="min-width: 240px;">Field Sistem</th>
+                <th style="width: 170px;">Tingkat Kecocokan</th>
+                <th style="width: 180px;">Status</th>
+                <th class="text-end" style="width: 110px;">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in rows %}
+                <tr
+                  data-row-index="{{ row.index }}"
+                  data-recommended-field="{{ row.recommended_field|default:'' }}"
+                  data-initial-status="{{ row.status }}"
+                  data-initial-method="{{ row.method }}"
+                >
+                  <td>
+                    <div class="fw-semibold">{{ row.original_name }}</div>
+                    <div class="small text-muted">Normalisasi: <code>{{ row.normalized_name|default:"-" }}</code></div>
+                  </td>
+                  <td>
+                    <select
+                      name="mapping_{{ row.index }}"
+                      id="mappingSelect_{{ row.index }}"
+                      class="form-select form-select-sm mapping-select"
+                      aria-label="Pilih field untuk {{ row.original_name }}"
+                    >
+                      <option value="">-- Belum Dipetakan --</option>
+                      {% for field in field_definitions %}
+                        <option
+                          value="{{ field.key }}"
+                          data-label="{{ field.label }}"
+                          data-required="{% if field.required %}true{% else %}false{% endif %}"
+                          data-allow-multiple="{% if field.allow_multiple %}true{% else %}false{% endif %}"
+                          {% if row.selected_field == field.key %}selected{% endif %}
+                        >
+                          {{ field.label }}{% if field.required %} *{% else %} (Opsional){% endif %}
+                        </option>
+                      {% endfor %}
+                    </select>
+                  </td>
+                  <td>
+                    <div class="d-flex align-items-center gap-2">
+                      <span class="badge {% if row.confidence_level == 'high' %}bg-success{% elif row.confidence_level == 'medium' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+                        {{ row.confidence_score|floatformat:0 }}%
+                      </span>
+                      <span class="small text-muted">
+                        {% if row.confidence_level == 'high' %}Tinggi{% elif row.confidence_level == 'medium' %}Sedang{% else %}Rendah{% endif %}
+                      </span>
+                    </div>
+                  </td>
+                  <td>
+                    <span class="badge row-status-badge {% if row.status == 'matched' %}bg-success-subtle text-success-emphasis border border-success-subtle{% elif row.status == 'manual' %}bg-primary-subtle text-primary-emphasis border border-primary-subtle{% elif row.status == 'manual_review' %}bg-warning-subtle text-warning-emphasis border border-warning-subtle{% else %}bg-secondary-subtle text-secondary-emphasis border border-secondary-subtle{% endif %}">
+                      {% if row.status == "matched" %}
+                        Cocok
+                      {% elif row.status == "manual" %}
+                        Diubah Manual
+                      {% elif row.status == "manual_review" %}
+                        Perlu Review
+                      {% else %}
+                        Belum Dipetakan
+                      {% endif %}
+                    </span>
+                  </td>
+                  <td class="text-end text-nowrap">
+                    <button
+                      type="button"
+                      class="btn btn-outline-secondary btn-sm btn-restore-row"
+                      data-row-index="{{ row.index }}"
+                      title="Kembalikan rekomendasi awal"
+                    >
+                      <i class="bi bi-arrow-counterclockwise"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-outline-danger btn-sm btn-clear-row"
+                      data-row-index="{{ row.index }}"
+                      title="Kosongkan pemetaan"
+                    >
+                      <i class="bi bi-x-lg"></i>
+                    </button>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="p-5 text-center text-muted">
+          Tidak ada kolom yang terdeteksi pada worksheet ini.
+        </div>
+      {% endif %}
+
+      <div class="p-3 border-top bg-light d-flex flex-wrap justify-content-between align-items-center gap-2 rounded-bottom">
+        <div class="d-flex flex-wrap gap-2">
+          <button type="submit" name="action" value="recommend" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-magic me-1"></i>Rekomendasikan Ulang
+          </button>
+          <button type="submit" name="action" value="reset" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-counterclockwise me-1"></i>Reset Mapping
+          </button>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <button type="submit" name="action" value="save" id="saveMappingBtn" class="btn btn-outline-success fw-semibold">
+            <i class="bi bi-save me-1"></i>Simpan Mapping
+          </button>
+          <button type="submit" name="action" value="save_and_continue" class="btn btn-bdoc-primary fw-semibold">
+            Simpan &amp; Lanjutkan ke Review Data <i class="bi bi-arrow-right ms-1"></i>
+          </button>
+        </div>
+      </div>
+    </div>
+  </form>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if has_upload %}
+<script>
+  window.BDOC_REQUIRED_FIELDS = [
+    {% for f in required_fields %}
+      { key: "{{ f.key|escapejs }}", label: "{{ f.label|escapejs }}" }{% if not forloop.last %},{% endif %}
+    {% endfor %}
+  ];
+</script>
+<script src="{% static 'js/data_mapping.js' %}"></script>
+{% endif %}
+{% endblock %}

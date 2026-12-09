@@ -12,11 +12,12 @@ Setiap domain tanggung jawab dipisahkan menjadi aplikasi Django terpisah di dala
 | :--- | :--- | :--- |
 | `apps.accounts` | Custom User Model, autentikasi internal, profil, admin akun | Fondasi Aktif |
 | `apps.dashboard` | Halaman utama, ringkasan status, navigasi modul | Fondasi Aktif |
-| `apps.excel_processing` | Upload, reader, deteksi header, pemetaan kolom, validasi | Kerangka Siap |
+| `apps.excel_processing` | Upload, reader, deteksi header | Kerangka Siap |
+| `apps.data_mapping` | Automatic column mapping & validasi data | Kerangka Siap |
 | `apps.document_templates` | Pengelolaan master template surat (.docx) | Kerangka Siap |
 | `apps.document_generation` | Pembuatan dokumen Word massal & konversi PDF | Kerangka Siap |
 | `apps.document_archive` | Penyimpanan & pencarian arsip dokumen | Kerangka Siap |
-| `apps.activity_logs` | Audit trail aktivitas pengguna | Kerangka Siap |
+| `apps.activity_logs` | Audit trail aktivitas pengguna | Fondasi Aktif |
 
 ## Prinsip Desain Tahap Awal
 
